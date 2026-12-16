@@ -64,7 +64,10 @@ if psycopg is not None:
 
 
 def _skip(reason: str):
-    """Skip under pytest; a silent no-op (PASS) under the fixture-free run_tests.py runner."""
+    """Skip under pytest; a silent no-op (PASS) under the fixture-free run_tests.py runner.
+    With ``REQUIRE_POSTGRES`` set (as in CI) a missing database is a failure instead."""
+    if os.environ.get("REQUIRE_POSTGRES"):
+        raise AssertionError(reason)
     if pytest is not None:
         pytest.skip(reason)
 
