@@ -26,6 +26,7 @@ from statecharts import (
     Send,
     data_model,
 )
+from statecharts.elements import If
 
 
 def _boom(env, data):
@@ -263,3 +264,35 @@ def test_document_order_is_kept_by_the_scxml_loader():
     s = Session(root, execution_model=EcmaExecutionModel())
     s.send("e")
     assert s.data["T"] == "r2 p "
+
+
+# ---------------------------------------------------------------------------
+# A failing condition counts as false (W3C 5.9.1), in <if> as in a transition
+# ---------------------------------------------------------------------------
+
+
+def _run_if(*branches):
+    log = []
+    chart = statechart({},
+        state({"id": "a"},
+            on_entry(If(tuple((cond, (_note(log, tag),)) for cond, tag in branches)),
+                     _note(log, "after")),
+            handle("error.execution", _recorder(log, "error"))))
+    Session(chart)
+    return log
+
+
+def test_failing_if_condition_counts_as_false_and_does_not_abort_the_block():
+    yes = lambda env, data: True  # noqa: E731
+    assert _run_if((_boom, "then"), (None, "else")) == ["else", "after", "error"]
+    assert _run_if((_boom, "then"), (yes, "elseif"), (None, "else")) == ["elseif", "after", "error"]
+    assert _run_if((_boom, "then")) == ["after", "error"]
+
+
+def test_error_inside_an_if_branch_still_aborts_the_block():
+    log = []
+    Session(statechart({},
+        state({"id": "a"},
+            on_entry(If(((None, (Script(_boom), _note(log, "rest of branch"))),)), _note(log, "after")),
+            handle("error.execution", _recorder(log, "error")))))
+    assert log == ["error"]

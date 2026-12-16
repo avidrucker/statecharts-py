@@ -257,11 +257,17 @@ def _microstep(run: _Run, transitions: List[ET]) -> None:
 
 
 def _cond_match(run: _Run, t: Transition) -> bool:
-    if t.cond is None:
+    return _condition_holds(run, t.cond)
+
+
+def _condition_holds(run: _Run, cond) -> bool:
+    """Evaluate a ``cond``. One that fails counts as false and queues error.execution
+    (W3C 5.9.1); ``None`` always holds."""
+    if cond is None:
         return True
     try:
-        return bool(run.env.execution_model.run(run.env, run.data_view(), t.cond))
-    except Exception:  # noqa: BLE001  (SCXML: guard error -> false + error.execution)
+        return bool(run.env.execution_model.run(run.env, run.data_view(), cond))
+    except Exception:  # noqa: BLE001
         _raise_error(run)
         return False
 
@@ -709,7 +715,7 @@ def _exec_one(run: _Run, item) -> None:
         _logger.debug("[%s] %s", label, _ev(run, item.expr))
     elif isinstance(item, If):
         for cond, content in item.branches:
-            if cond is None or bool(_ev(run, cond)):
+            if _condition_holds(run, cond):
                 _execute_content(run, content)
                 break
     elif isinstance(item, Foreach):
