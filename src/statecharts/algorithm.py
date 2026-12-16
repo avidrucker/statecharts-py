@@ -78,6 +78,10 @@ class _Run:
             self.dm_initialized = set(wm.dm_initialized)
             self.invocations = dict(wm.invocations)
         self.internal_queue: deque = deque()
+        # Invocation bookkeeping for one macrostep: states entered (and not left again),
+        # whose <invoke>s are still to be started, and ids whose state was exited.
+        self.states_to_invoke: Set[str] = set()
+        self.exited_invocations: Set[str] = set()
         self._event: Optional[Event] = None
 
     def data_view(self) -> dict:
@@ -190,22 +194,24 @@ def process_event(env: Environment, wm: WorkingMemory, event) -> WorkingMemory:
 
 
 def _update_invocations(run: _Run) -> None:
-    """After a macrostep: cancel invocations whose state exited, and start invokes
-    for newly-active states (SCXML defers invocation to after the macrostep)."""
+    """After a macrostep: cancel invocations whose state was exited, and start invokes
+    for the states entered (SCXML defers invocation to after the macrostep).
+
+    This goes by the exits and entries that happened, not by comparing configurations:
+    a state that was exited and re-entered looks unchanged, but its invocation must
+    restart."""
     from .invocations import start_invocation
 
-    c = run.chart
-    for invokeid in list(run.invocations):
-        if run.invocations[invokeid].state_id not in run.configuration:
-            del run.invocations[invokeid]  # state exited => cancel the invocation
-    invoked_states = {invc.state_id for invc in run.invocations.values()}
-    for sid in c.in_document_order(list(run.configuration)):
-        node = c.node(sid)
-        if node.invokes and sid not in invoked_states:
-            for inv in node.invokes:
-                invc = start_invocation(run, sid, inv)
-                if invc is not None:
-                    run.invocations[invc.invokeid] = invc
+    for invokeid in run.exited_invocations:
+        del run.invocations[invokeid]
+    run.exited_invocations.clear()
+    to_invoke = run.chart.in_document_order(run.states_to_invoke)
+    run.states_to_invoke.clear()
+    for sid in to_invoke:
+        for inv in run.chart.node(sid).invokes:
+            invc = start_invocation(run, sid, inv)
+            if invc is not None:
+                run.invocations[invc.invokeid] = invc
 
 
 # ---------------------------------------------------------------------------
@@ -488,6 +494,10 @@ def _exit_states(run: _Run, transitions: List[ET]) -> None:
         node = c.node(sid)
         for blk in node.on_exit:
             _run_block(run, blk.content)
+        run.states_to_invoke.discard(sid)
+        run.exited_invocations.update(
+            invokeid for invokeid, invc in run.invocations.items() if invc.state_id == sid
+        )
         run.configuration.discard(sid)
 
 
@@ -567,6 +577,7 @@ def _enter_states(run: _Run, transitions: List[ET]) -> None:
     to_enter, default_entry, default_hist = _compute_entry_set(run, transitions)
     for sid in c.in_document_order(to_enter):
         run.configuration.add(sid)
+        run.states_to_invoke.add(sid)
         node = c.node(sid)
         if node.datamodel and sid not in run.dm_initialized:
             _apply_datamodel(run, node)
