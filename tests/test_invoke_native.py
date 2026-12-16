@@ -1,7 +1,7 @@
 """Native (non-XML) <invoke> via the invoke() builder + Session startup drain."""
 from statecharts import (
     Session, statechart, state, final, on_entry, transition, invoke, data_model,
-    Send, ops, Script, on, handle,
+    Send, ops, Script, on, handle, on_exit,
 )
 
 
@@ -152,3 +152,39 @@ def test_invoke_error_that_reenters_its_state_forever_is_detected():
         raise AssertionError("an endless macrostep went unnoticed")
     finally:
         algorithm.MAX_SETTLE_ITERATIONS = saved
+
+
+def _boom(env, data):
+    raise RuntimeError("boom")
+
+
+def _invoke_session(opts, *transitions):
+    return Session(statechart({"initial": "a"},
+        state({"id": "a"}, invoke(opts), *transitions),
+        state({"id": "execution"}), state({"id": "communication"})))
+
+
+def test_failing_invoke_argument_raises_error_execution():
+    """W3C 6.4: an error in any argument ends the invocation and queues error.execution.
+    It must not escape to the caller, and no child may start."""
+    log = []
+    child = _child_that_logs_start(log)
+    for opts in ({"content": child, "params": [("x", _boom)]},
+                 {"content": child, "typeexpr": _boom},
+                 {"srcexpr": _boom}):
+        s = _invoke_session(opts, on("error.execution", "execution"),
+                            on("error.communication", "communication"))
+        assert s.in_state("execution"), (opts, s.configuration)
+    assert log == []
+
+
+def test_done_invoke_carries_the_childs_donedata():
+    """W3C 6.4.3 / appendix D: done.invoke.<id> holds the final state's <donedata>,
+    evaluated after the onexit handlers have run."""
+    child = statechart({"initial": "f"}, data_model({"x": 1}),
+        final({"id": "f", "donedata": lambda env, data: {"answer": data["x"]}},
+              on_exit(Script(lambda env, data: [ops.assign("x", 42)]))))
+    seen = []
+    _invoke_session({"id": "kid", "content": child},
+        handle("done.invoke.kid", lambda env, data: seen.append(data["_event"]["data"])))
+    assert seen == [{"answer": 42}]

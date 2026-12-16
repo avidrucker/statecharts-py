@@ -163,6 +163,17 @@ def _exit_interpreter(run: _Run) -> None:
             _run_block(run, blk.content)
 
 
+def final_donedata(env: Environment, wm: WorkingMemory):
+    """The ``<donedata>`` of the top-level final state that a finished session reached.
+    The onexit handlers have run by then, as in SCXML's exitInterpreter."""
+    run = _Run(env, wm)
+    root = run.chart.root.id
+    for sid in run.configuration:
+        if run.chart.is_final(sid) and run.chart.parent_id(sid) == root:
+            return _eval_donedata(run, run.chart.node(sid))
+    return None
+
+
 def process_event(env: Environment, wm: WorkingMemory, event) -> WorkingMemory:
     """Process one external event, run to completion, return new working memory."""
     if not wm.initialized:
