@@ -25,6 +25,7 @@ from statecharts import (
     Assign,
     Send,
     data_model,
+    initial,
 )
 from statecharts import ops
 from statecharts.elements import If, Raise
@@ -357,3 +358,16 @@ def test_order_of_content_does_not_change_the_step_itself():
         results.add(s.data["x"])
     assert configurations == {frozenset({"root", "idle", "a", "a2", "b", "b2", "c", "c2"})}
     assert len(results) > 1, "the contents commute, so this test would prove nothing"
+
+
+def test_content_of_the_charts_own_initial_transition_runs():
+    """As for a compound state: the content runs once, before the target is entered."""
+    log = []
+    s = Session(statechart({},
+        initial("b", _note(log, "initial")),
+        state({"id": "a"}),
+        state({"id": "b"}, on_entry(_note(log, "enter b")), on("again", "b"))))
+    assert s.in_state("b")
+    assert log == ["initial", "enter b"]
+    s.send("again")
+    assert log == ["initial", "enter b", "enter b"]

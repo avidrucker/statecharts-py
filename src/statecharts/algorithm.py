@@ -140,7 +140,8 @@ def initialize(env: Environment, initial: Optional[dict] = None) -> WorkingMemor
     for loc, val in env.extra.get("_seed_data", {}).items():
         if loc in run.datamodel:
             run.datamodel[loc] = val
-    initial_t = Transition(target=root.initial, content=root.initial_content)
+    _run_block(run, root.initial_content)
+    initial_t = Transition(target=root.initial)
     _enter_states(run, [ET(root.id, initial_t)])
     _settle(run)
     if not run.running:
