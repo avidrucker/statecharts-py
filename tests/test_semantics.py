@@ -26,7 +26,8 @@ from statecharts import (
     Send,
     data_model,
 )
-from statecharts.elements import If
+from statecharts import ops
+from statecharts.elements import If, Raise
 
 
 def _boom(env, data):
@@ -296,3 +297,63 @@ def test_error_inside_an_if_branch_still_aborts_the_block():
             on_entry(If(((None, (Script(_boom), _note(log, "rest of branch"))),)), _note(log, "after")),
             handle("error.execution", _recorder(log, "error")))))
     assert log == ["error"]
+
+
+# ---------------------------------------------------------------------------
+# What the order of simultaneous transition content can and cannot change
+# ---------------------------------------------------------------------------
+
+
+def _reached(ancestor, region, ancestor_first, *exits):
+    """The state reached when an ancestor and a region both act on `e`. The ancestor's
+    transition is written first or last."""
+    on_ancestor = transition({"event": "e"}, ancestor)
+    r1 = state({"id": "r1"}, transition({"event": "e"}, region))
+    parts = [on_ancestor, r1] if ancestor_first else [r1, on_ancestor]
+    s = Session(statechart({}, data_model({"x": 3}),
+        parallel({"id": "p"}, *parts, state({"id": "r2"}), *exits),
+        state({"id": "A"}), state({"id": "B"})))
+    s.send("e")
+    return s.configuration
+
+
+def _write(f):
+    return Script(lambda env, data: [ops.assign("x", f(data["x"]))])
+
+
+def test_order_of_content_can_decide_which_state_is_reached():
+    by_event = [_reached(Raise("from-ancestor"), Raise("from-region"), first,
+                         on("from-ancestor", "A"), on("from-region", "B"))
+                for first in (True, False)]
+    assert by_event == [{"A"}, {"B"}]
+    # 3 * 2 + 1 = 7, (3 + 1) * 2 = 8
+    by_data = [_reached(_write(lambda x: x * 2), _write(lambda x: x + 1), first,
+                        transition({"cond": lambda env, data: data["x"] == 7, "target": "A"}),
+                        transition({"cond": lambda env, data: data["x"] == 8, "target": "B"}))
+               for first in (True, False)]
+    assert by_data == [{"A"}, {"B"}]
+
+
+def test_order_of_content_does_not_change_the_step_itself():
+    """The step that runs the content lands in the same states for every order. Only
+    later steps can differ, through data and events. Covers all 24 orders of 4 contents."""
+    from itertools import permutations
+
+    writes = {"p": lambda x: x * 2, "a": lambda x: x + 1, "b": lambda x: x * 3, "c": lambda x: x - 5}
+    configurations, results = set(), set()
+    for order in permutations(writes):
+        # Nothing reacts to x, so the macrostep is this one step.
+        parts = [
+            transition({"event": "e"}, _write(writes["p"])) if name == "p" else
+            state({"id": name},
+                state({"id": f"{name}1"},
+                    transition({"event": "e", "target": f"{name}2"}, _write(writes[name]))),
+                state({"id": f"{name}2"}))
+            for name in order]
+        s = Session(statechart({}, data_model({"x": 3}),
+            parallel({"id": "root"}, *parts, state({"id": "idle"}))))
+        s.send("e")
+        configurations.add(s.configuration)
+        results.add(s.data["x"])
+    assert configurations == {frozenset({"root", "idle", "a", "a2", "b", "b2", "c", "c2"})}
+    assert len(results) > 1, "the contents commute, so this test would prove nothing"
