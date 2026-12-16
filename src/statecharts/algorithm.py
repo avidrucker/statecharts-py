@@ -82,6 +82,7 @@ class _Run:
         # whose <invoke>s are still to be started, and ids whose state was exited.
         self.states_to_invoke: Set[str] = set()
         self.exited_invocations: Set[str] = set()
+        self.settle_iterations = 0
         self._event: Optional[Event] = None
 
     def data_view(self) -> dict:
@@ -146,10 +147,7 @@ def initialize(env: Environment, initial: Optional[dict] = None) -> WorkingMemor
             run.datamodel[loc] = val
     initial_t = Transition(target=root.initial, content=root.initial_content)
     _enter_states(run, [ET(root.id, initial_t)])
-    _settle(run)
-    if not run.running:
-        _exit_interpreter(run)
-    _update_invocations(run)
+    _macrostep(run)
     return run.to_wm()
 
 
@@ -186,10 +184,7 @@ def process_event(env: Environment, wm: WorkingMemory, event) -> WorkingMemory:
     enabled = _select_transitions(run, ev)
     if enabled:
         _microstep(run, enabled)
-    _settle(run)
-    if not run.running:
-        _exit_interpreter(run)
-    _update_invocations(run)
+    _macrostep(run)
     return run.to_wm()
 
 
@@ -223,12 +218,28 @@ def _update_invocations(run: _Run) -> None:
 MAX_SETTLE_ITERATIONS = 100_000
 
 
+def _macrostep(run: _Run) -> None:
+    """Settle and update invocations, repeating while starting one raised internal
+    events (e.g. error.execution for an invoke that cannot start).
+
+    The internal queue does not outlive the call, so events left in it would be lost."""
+    while True:
+        _settle(run)
+        if not run.running:
+            _exit_interpreter(run)
+            run.states_to_invoke.clear()  # a finished session starts nothing
+        _update_invocations(run)
+        if not run.running or not run.internal_queue:
+            return
+
+
 def _settle(run: _Run) -> None:
     macrostep_done = False
-    iterations = 0
     while run.running and not macrostep_done:
-        iterations += 1
-        if iterations > MAX_SETTLE_ITERATIONS:
+        # Counted per call to initialize/process_event, so that a cycle through
+        # _macrostep is caught as well.
+        run.settle_iterations += 1
+        if run.settle_iterations > MAX_SETTLE_ITERATIONS:
             raise RuntimeError("run-to-completion did not settle (possible infinite loop)")
         enabled = _select_eventless_transitions(run)
         if not enabled:

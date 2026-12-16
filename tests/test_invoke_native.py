@@ -1,7 +1,7 @@
 """Native (non-XML) <invoke> via the invoke() builder + Session startup drain."""
 from statecharts import (
     Session, statechart, state, final, on_entry, transition, invoke, data_model,
-    Send, ops, Script, on,
+    Send, ops, Script, on, handle,
 )
 
 
@@ -100,3 +100,55 @@ def test_invoke_is_not_started_for_a_state_left_within_the_macrostep():
     s = Session(parent)
     assert s.in_state("b")
     assert log == []
+
+
+def test_invoke_that_cannot_start_delivers_its_error_event():
+    """The error raised while starting an invocation reaches the chart in the same
+    macrostep, both at startup and after an event."""
+    cases = [
+        ({"type": "nonsense"}, "error.execution"),
+        ({"src": "no-such-file.scxml"}, "error.communication"),
+        ({"content": _child_that_logs_start([]), "namelist": ["undeclared"]}, "error.execution"),
+    ]
+    for opts, error in cases:
+        def broken(sid):
+            return state({"id": sid}, invoke(opts), on(error, "handled"))
+
+        s = Session(statechart({"initial": "a"}, broken("a"), state({"id": "handled"})))
+        assert s.in_state("handled"), (opts, s.configuration)
+
+        s = Session(statechart({"initial": "idle"},
+            state({"id": "idle"}, on("go", "a")), broken("a"), state({"id": "handled"})))
+        s.send("go")
+        assert s.in_state("handled"), (opts, s.configuration)
+
+
+def test_failed_invoke_is_reported_once_and_not_retried():
+    """Handling the error without leaving the state must not start the invoke again."""
+    errors = []
+    parent = statechart({"initial": "a"},
+        state({"id": "a"},
+            invoke({"type": "nonsense"}),
+            handle("error.execution", lambda env, data: errors.append("error")),
+            on("ping", None)),
+    )
+    s = Session(parent)
+    assert errors == ["error"]
+    s.send("ping")
+    assert errors == ["error"]
+
+
+def test_invoke_error_that_reenters_its_state_forever_is_detected():
+    from statecharts import algorithm
+
+    parent = statechart({"initial": "a"},
+        state({"id": "a"}, invoke({"type": "nonsense"}), on("error.execution", "a")))
+    saved, algorithm.MAX_SETTLE_ITERATIONS = algorithm.MAX_SETTLE_ITERATIONS, 50
+    try:
+        Session(parent)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("an endless macrostep went unnoticed")
+    finally:
+        algorithm.MAX_SETTLE_ITERATIONS = saved
