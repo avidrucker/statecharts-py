@@ -238,7 +238,15 @@ def _settle(run: _Run) -> None:
 
 def _microstep(run: _Run, transitions: List[ET]) -> None:
     _exit_states(run, transitions)
-    for et in transitions:
+    # `transitions` is in the order in which the active states selected them, but their
+    # content runs in document order (W3C 3.13). The two differ when one region selects
+    # its own transition and another region selects one on their common ancestor.
+    in_order = transitions
+    if len(transitions) > 1:
+        in_order = sorted(
+            transitions, key=lambda et: run.chart.transition_position(et.source, et.transition)
+        )
+    for et in in_order:
         _run_block(run, et.transition.content)
     _enter_states(run, transitions)
 

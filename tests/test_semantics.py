@@ -212,3 +212,54 @@ def test_ioprocessors_system_variable_populated():
     entry = io["http://www.w3.org/TR/scxml/#SCXMLEventProcessor"]
     # location tracks the session id (default session id is "")
     assert entry["location"] == ""
+
+
+# ---------------------------------------------------------------------------
+# Content of transitions taken together runs in document order (W3C 3.13)
+# ---------------------------------------------------------------------------
+
+
+def _content_order(*p_children):
+    """Send `e` to a parallel `p` and return the order in which content ran."""
+    log = []
+    children = [c(log) if callable(c) else c for c in p_children]
+    s = Session(statechart({}, parallel({"id": "p"}, *children)))
+    s.send("e")
+    return log
+
+
+def _leaf(sid, tag=None):
+    """A region; with a `tag`, it handles `e` itself."""
+    return lambda log: state({"id": sid}, *([handle("e", _recorder(log, tag))] if tag else []))
+
+
+def _ancestor(log):
+    return handle("e", _recorder(log, "ancestor"))
+
+
+def test_transition_content_runs_in_document_order_not_selection_order():
+    """Region r1 selects its own transition first and r2 then selects the one on the
+    ancestor, but the ancestor's comes first in the document."""
+    assert _content_order(_ancestor, _leaf("r1", "r1"), _leaf("r2")) == ["ancestor", "r1"]
+
+
+def test_document_order_counts_a_transition_where_it_is_written():
+    """A transition written after a child state comes after that child's transitions."""
+    assert _content_order(_leaf("r1", "r1"), _ancestor, _leaf("r2")) == ["r1", "ancestor"]
+    assert _content_order(_leaf("r1"), _ancestor, _leaf("r2", "r2")) == ["ancestor", "r2"]
+    assert _content_order(_leaf("r1"), _leaf("r2", "r2"), _ancestor) == ["r2", "ancestor"]
+
+
+def test_document_order_is_kept_by_the_scxml_loader():
+    from statecharts.ecma import EcmaExecutionModel
+    from statecharts.scxml import load_string
+
+    def record(tag):
+        return f"""<transition event="e"><assign location="T" expr="T + '{tag} '"/></transition>"""
+
+    root, _ = load_string(
+        "<scxml><datamodel><data id='T' expr=\"''\"/></datamodel><parallel id='p'>"
+        f"<state id='r1'/><state id='r2'>{record('r2')}</state>{record('p')}</parallel></scxml>")
+    s = Session(root, execution_model=EcmaExecutionModel())
+    s.send("e")
+    assert s.data["T"] == "r2 p "
