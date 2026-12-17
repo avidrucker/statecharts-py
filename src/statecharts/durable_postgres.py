@@ -34,11 +34,11 @@ crashes mid-delivery leaves an in-flight row whose **lease** expires
 
 **Not ported from the SQLite backend** (single-node-specific; see the design doc):
 
-* The exactly-once **dead-letter / poison** machinery (``dead_letter`` / ``recover`` / the
-  ``StoreError``-vs-poison classification in :meth:`DurableRuntime.tick`). The lease model
-  relies on the visibility timeout + idempotent handlers instead. A poison/dead-letter policy
-  for Postgres — a max-attempts cap on the ``attempts`` column kept here for the purpose — is a
-  separate follow-up (RQ4).
+* The exactly-once machinery (``recover``, delivery inside one transaction). The lease model
+  relies on the visibility timeout + idempotent handlers instead. The **dead-letter** cap is
+  here (#36): an event whose delivery fails ``DurableRuntime.DEAD_LETTER_CAP`` times moves to
+  ``dead_letters``. Retries are spaced by the lease, without SQLite's backoff. A worker that dies
+  during a delivery doesn't count as a failed attempt, since nothing is left to record it.
 * The #26 per-session **retry-gate** (``session_gates`` / ``gate_session`` / ``clear_gate``).
   Its multi-worker analogue is a per-session advisory lock (or claim-by-``session_id``), also a
   separate follow-up (RQ4). Absent it, two workers may process one session's events
@@ -108,6 +108,17 @@ _PG_DDL = (
     "CREATE INDEX IF NOT EXISTS timers_due_ready ON timers(due, id) WHERE status='ready'",
     "CREATE INDEX IF NOT EXISTS timers_inflight ON timers(claimed_at) WHERE status='in_flight'",
     "CREATE INDEX IF NOT EXISTS timers_session ON timers(session_id)",
+    """
+    CREATE TABLE IF NOT EXISTS dead_letters (
+        id         BIGSERIAL PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        due        DOUBLE PRECISION NOT NULL,
+        event      TEXT NOT NULL,
+        attempts   INTEGER NOT NULL,
+        last_error TEXT,
+        dead_at    DOUBLE PRECISION NOT NULL
+    )
+    """,
 )
 
 # One statement: pick the oldest deliverable timer (a fresh 'ready' row, or an 'in_flight' row
@@ -244,6 +255,32 @@ class PostgresStore:
     def delete_timer(self, timer_id: int) -> None:
         self._exec("DELETE FROM timers WHERE id=%s", (timer_id,))
 
+    # Both check `claimed_at`, so a slow worker whose lease ran out can't change a row that another
+    # worker has claimed since.
+    def bump_attempts(self, row: dict) -> None:
+        """Record a failed delivery of a claimed row. It stays leased, which spaces the retries."""
+        self._exec(
+            "UPDATE timers SET attempts=attempts+1 WHERE id=%s AND claimed_at=%s",
+            (row["id"], row["claimed_at"]),
+        )
+
+    def dead_letter(self, row: dict, error: str) -> None:
+        """Move a claimed row to ``dead_letters``, counting the attempt that just failed. One
+        statement, so a crash can neither lose the event nor leave it in both tables."""
+        self._exec(
+            "WITH gone AS (DELETE FROM timers WHERE id=%s AND claimed_at=%s "
+            "RETURNING session_id, due, event, attempts) "
+            "INSERT INTO dead_letters(session_id, due, event, attempts, last_error, dead_at) "
+            "SELECT session_id, due, event, attempts+1, %s, %s FROM gone",
+            (row["id"], row["claimed_at"], error.replace("\0", ""), self.clock.now()),
+        )
+
+    def dead_letters(self) -> List[dict]:
+        """Events that failed too often, as in :meth:`SqliteStore.dead_letters`."""
+        return self._query_all(
+            "SELECT session_id, due, event, attempts, last_error, dead_at FROM dead_letters ORDER BY id"
+        )
+
     def ready_count(self) -> int:
         """Number of timers currently in the ``ready`` state (test/introspection helper)."""
         row = self._query_one("SELECT COUNT(*) AS n FROM timers WHERE status='ready'")
@@ -256,9 +293,9 @@ class PostgresRuntime(DurableRuntime):
     Reuses :class:`~statecharts.durable.DurableRuntime` for the backend-agnostic parts
     (:meth:`~DurableRuntime.start` / :meth:`~DurableRuntime.enqueue` / :meth:`~DurableRuntime.load`
     / ``_deliver`` — all of which use only ported store methods) and replaces
-    :meth:`~DurableRuntime.tick` with a lease **claim** loop. There is no dead-letter cap and no
-    per-session gate here (see the module docstring): a failed delivery simply leaves its row
-    in-flight to be re-claimed after the lease, giving at-least-once retry.
+    :meth:`~DurableRuntime.tick` with a lease **claim** loop. A failed delivery leaves its row
+    in-flight to be re-claimed after the lease, up to ``DEAD_LETTER_CAP`` attempts. There is no
+    per-session gate here (see the module docstring).
     """
 
     def tick(self, now: Optional[float] = None, max_steps: int = 10_000,
@@ -267,8 +304,8 @@ class PostgresRuntime(DurableRuntime):
 
         Each iteration claims one row (marking it in-flight), delivers it, and deletes it on
         success. On a **poison** failure (bad handler/data) or an undecodable payload the row is
-        left in-flight — its lease will expire and a later tick re-claims it (at-least-once; no
-        dead-letter in this model). On a :class:`StoreError` (infrastructure) the tick stops and
+        left in-flight — its lease will expire and a later tick re-claims it, until the attempt
+        that reaches ``DEAD_LETTER_CAP`` moves it to ``dead_letters``. On a :class:`StoreError` (infrastructure) the tick stops and
         the caller re-polls, exactly as the SQLite runtime does. A row just claimed keeps a fresh
         lease, so it is not re-claimed within the same tick — the loop advances to the next
         ready row and terminates when :meth:`PostgresStore.claim` returns ``None``."""
@@ -294,13 +331,11 @@ class PostgresRuntime(DurableRuntime):
                 logger.warning("durable(pg): store unavailable, will retry on the next tick: %s", exc)
                 break
             except Exception as exc:  # noqa: BLE001 — poison (handler / data / decode / unknown)
-                # At-least-once: no dead-letter cap in this backend. Leave the row in-flight so
-                # its lease expiry re-delivers it. A permanently-poison event therefore retries on
-                # the lease interval indefinitely (a dead-letter policy is a follow-up, RQ4).
-                logger.warning(
-                    "durable(pg): delivery failed for session %r (id=%s), will retry after lease: %s",
-                    session_id, timer_id, exc,
-                )
+                try:
+                    self._count_failure(row, exc)
+                except StoreError as err:
+                    logger.warning("durable(pg): store unavailable, will retry on the next tick: %s", err)
+                    break
                 continue
 
             # Success (or a moot event for a stopped session): the timer's work is done, delete it.
@@ -310,3 +345,16 @@ class PostgresRuntime(DurableRuntime):
             elif status == "dropped":
                 logger.debug("durable(pg): dropped event for stopped session %r", session_id)
         return delivered
+
+    def _count_failure(self, row: dict, exc: Exception) -> None:
+        attempt = row["attempts"] + 1
+        dead = attempt >= self.DEAD_LETTER_CAP
+        if dead:
+            self.store.dead_letter(row, str(exc))
+        else:
+            self.store.bump_attempts(row)
+        logger.warning(
+            "durable(pg): delivery failed for session %r (id=%s, attempt %d/%d), %s: %s",
+            row["session_id"], row["id"], attempt, self.DEAD_LETTER_CAP,
+            "dead-lettered" if dead else "will retry after lease", exc,
+        )

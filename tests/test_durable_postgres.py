@@ -69,7 +69,7 @@ def _skip(reason: str):
     With ``REQUIRE_POSTGRES`` set (as in CI) a missing database is a failure instead."""
     if os.environ.get("REQUIRE_POSTGRES"):
         raise AssertionError(reason)
-    if pytest is not None:
+    if "PYTEST_CURRENT_TEST" in os.environ:  # pytest may be installed but not running
         pytest.skip(reason)
 
 
@@ -396,3 +396,97 @@ def test_default_clock_is_the_wall_clock():
     finally:
         store.close()
         _drop(schema)
+
+
+# ================================================================ dead letters (#36)
+# ``control`` tests pass with and without the cap; ``prove`` tests fail without it.
+
+def _poison_chart():
+    """``poison`` stores a value that can't be saved, so its delivery fails. (An exception in a
+    handler would not do: the chart turns it into ``error.execution``.)"""
+    return statechart({"initial": "s"},
+                      state({"id": "s"}, handle("poison", lambda env, data: [ops.assign("x", object())]), on("ok", "t")),
+                      state({"id": "t"}, on("ok", "s")))
+
+
+def _with_store(test):
+    """Run ``test(store, runtime, clock)`` in its own schema."""
+    def run():
+        if not _PG_OK:
+            return _skip("Postgres unavailable")
+        schema, clock = _new_schema(), ManualClock()
+        store = PostgresStore(DSN, clock=clock, schema=schema)
+        try:
+            test(store, PostgresRuntime(store, ChartRegistry().register("c", _poison_chart())), clock)
+        finally:
+            store.close()
+            _drop(schema)
+    run.__name__, run.__doc__ = test.__name__, test.__doc__
+    return run
+
+
+def _ticks(rt, clock, n):
+    for _ in range(n):
+        rt.tick(lease=5.0)
+        clock.advance(6.0)
+
+
+def _timers(store):
+    return store.conn.execute("SELECT attempts FROM timers ORDER BY id").fetchall()
+
+
+@_with_store
+def test_control_pg_a_failing_event_is_retried(store, rt, clock):
+    rt.start("c", "s")
+    rt.enqueue("s", "poison")
+    _ticks(rt, clock, 4)
+    assert len(_timers(store)) == 1 and rt.load("s").datamodel.get("x") is None
+    assert store.claim(clock.now(), lease=5.0) is not None, "still deliverable after 4 attempts"
+
+
+@_with_store
+def test_prove_pg_a_failing_event_is_dead_after_exactly_five_attempts(store, rt, clock):
+    rt.start("c", "s")
+    rt.enqueue("s", "poison")
+    _ticks(rt, clock, 4)
+    assert [t["attempts"] for t in _timers(store)] == [4]
+    assert store.dead_letters() == []
+    _ticks(rt, clock, 1)
+    assert _timers(store) == []
+    (dead,) = store.dead_letters()
+    assert (dead["session_id"], dead["attempts"]) == ("s", 5)
+    assert "not JSON serializable" in dead["last_error"]
+    assert _decode(dead).name == "poison"
+    assert store.claim(1e9, lease=0.0) is None, "never claimed again"
+
+
+@_with_store
+def test_prove_pg_an_unreadable_event_is_dead_too(store, rt, clock):
+    rt.start("c", "s")
+    store.conn.execute("INSERT INTO timers(session_id, due, event) VALUES('s', 0, '{not json')")
+    _ticks(rt, clock, 6)
+    assert [d["event"] for d in store.dead_letters()] == ["{not json"]
+
+
+@_with_store
+def test_prove_pg_a_slow_worker_does_not_touch_a_row_claimed_since(store, rt, clock):
+    """Its lease ran out, and another worker has the row now."""
+    rt.start("c", "s")
+    rt.enqueue("s", "ok")
+    slow = store.claim(clock.now(), lease=5.0)
+    clock.advance(6.0)
+    assert store.claim(clock.now(), lease=5.0)["id"] == slow["id"]
+    store.bump_attempts(slow)
+    store.dead_letter(slow, "late")
+    assert [t["attempts"] for t in _timers(store)] == [0]
+    assert store.dead_letters() == []
+
+
+@_with_store
+def test_control_pg_a_failing_event_does_not_stop_other_sessions(store, rt, clock):
+    for s in ("bad", "good"):
+        rt.start("c", s)
+    rt.enqueue("bad", "poison")
+    rt.enqueue("good", "ok")
+    assert rt.tick(lease=5.0) == 1
+    assert "t" in rt.load("good").configuration
