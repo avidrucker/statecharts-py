@@ -27,7 +27,13 @@ def main():
     passed = failed = 0
     failures = []
     for f in files:
-        mod = load_module(os.path.join(TESTS, f))
+        try:
+            mod = load_module(os.path.join(TESTS, f))
+        except (Exception, SystemExit):
+            failed += 1
+            failures.append((f, "<import>", traceback.format_exc()))
+            print(f"  FAIL {f}::<import>")
+            continue
         for name in sorted(dir(mod)):
             if not name.startswith("test_"):
                 continue
