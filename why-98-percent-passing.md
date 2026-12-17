@@ -46,8 +46,8 @@ All three exercise `<script>` — embedding a **block of arbitrary ECMAScript**
 declares `Var1`; verify it reads back like normal data-model state").
 
 **Why not implemented:** `ecma.py` is an ECMAScript *expression* evaluator — it
-translates small expressions (`Var1 == 1`, `_event.data.x`, `In('s1')`) to Python and
-evaluates them in a restricted namespace. `<script>` requires a full JS *statement*
+parses small expressions (`Var1 == 1`, `_event.data.x`, `In('s1')`) and evaluates them
+over plain data. `<script>` requires a full JS *statement*
 interpreter (declarations, loops, function bodies). That is effectively "embed a
 JavaScript engine" — a project an order of magnitude larger than the entire state
 machine. Notably, **the original `fulcrologic/statecharts` library doesn't implement
