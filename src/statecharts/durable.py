@@ -135,6 +135,7 @@ def event_to_jsonable(ev: Event) -> dict:
     return {
         "name": ev.name, "data": ev.data, "type": ev.type, "sendid": ev.sendid,
         "origin": ev.origin, "origintype": ev.origintype, "invokeid": ev.invokeid,
+        **({"route": list(ev.route)} if ev.route else {}),
     }
 
 
@@ -142,7 +143,7 @@ def event_from_jsonable(d: dict) -> Event:
     return Event(
         name=d["name"], data=d.get("data"), type=d.get("type", "external"),
         sendid=d.get("sendid"), origin=d.get("origin"),
-        origintype=d.get("origintype"), invokeid=d.get("invokeid"),
+        origintype=d.get("origintype"), invokeid=d.get("invokeid"), route=tuple(d.get("route", ())),
     )
 
 

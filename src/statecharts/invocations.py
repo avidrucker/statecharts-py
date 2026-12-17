@@ -1,9 +1,10 @@
 """Synchronous, in-process ``<invoke>`` support.
 
-A child statechart runs as its own session whose external queue is the *parent's*
-event queue, so events the child sends to ``#_parent`` (and the automatic
-``done.invoke.<id>`` when the child finishes) land directly on the parent. Started
-after the macrostep that enters the invoking state; cancelled when it is exited.
+A child statechart runs as its own session. Everything it sends goes through the *parent's*
+event queue: events for ``#_parent`` (and the automatic ``done.invoke.<id>``) as events of the
+parent, and the child's own events and timers with a ``route`` that leads back to the child. So
+whatever drives the parent's queue drives the timers of children at any depth. Started after the
+macrostep that enters the invoking state; cancelled when it is exited.
 
 This is the synchronous analogue of the deferred async/distributed invocation model;
 it does not spawn threads. Child sessions live in the parent's working memory.
@@ -11,7 +12,7 @@ it does not spawn threads. Child sessions live in the parent's working memory.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Optional
 
 from .chart import make_chart
@@ -33,6 +34,7 @@ _SCXML_TYPES = (
 @dataclass
 class Invocation:
     invokeid: str
+    token: str  # unlike invokeid, never used again for another child
     state_id: str
     env: Environment
     wm: Any  # child WorkingMemory
@@ -49,6 +51,36 @@ def _counter():
 
 
 _ids = _counter()
+
+
+class _ChildQueue:
+    """The event queue of a child session: the parent's queue, seen from the child."""
+
+    def __init__(self, parent_queue, token: str):
+        self.parent_queue, self.token = parent_queue, token
+
+    def _key(self, sendid):
+        # Two sessions may use the same send id, and must not cancel each other's events.
+        return None if sendid is None else f"{self.token}/{sendid}"
+
+    def send(self, event: Event, *, delay: int = 0, sendid: Optional[str] = None) -> None:
+        self.parent_queue.send(replace(event, route=(self.token, *event.route)), delay=delay, sendid=self._key(sendid))
+
+    def cancel(self, sendid: str) -> None:
+        self.parent_queue.cancel(self._key(sendid))
+
+    def tick(self, now: Optional[float] = None) -> list:
+        return []  # the events arrive through the parent
+
+
+class _Nowhere:
+    """Takes what a cancelled child sends to its parent, which must ignore it (W3C 6.4.3)."""
+
+    def send(self, event: Event, *, delay: int = 0, sendid: Optional[str] = None) -> None:
+        pass
+
+    def cancel(self, sendid: str) -> None:
+        pass
 
 
 def _resolve_child_chart(run, inv: Invoke, src):
@@ -107,14 +139,12 @@ def start_invocation(run, state_id: str, inv: Invoke) -> Optional[Invocation]:
         return None
 
     parent_queue = run.env.event_queue
-    clock = getattr(parent_queue, "clock", None)
-    from .event_queue import MemoryEventQueue
-
+    token = f"{invokeid}#{next(_ids)}"
     child_env = make_env(
         child_chart,
         data_model=run.env.data_model,
         execution_model=run.env.execution_model,
-        event_queue=MemoryEventQueue(clock=clock) if clock else MemoryEventQueue(),
+        event_queue=_ChildQueue(parent_queue, token),
     )
     child_env.extra.update(run.env.extra)
     child_env.extra["_parent_queue"] = parent_queue
@@ -123,47 +153,57 @@ def start_invocation(run, state_id: str, inv: Invoke) -> Optional[Invocation]:
     child_env.extra["_seed_data"] = seed
 
     child_wm = initialize(child_env)
-    invc = Invocation(invokeid, state_id, child_env, child_wm, inv.autoforward, inv.finalize)
-    _drain_child(run, invc)
+    invc = Invocation(invokeid, token, state_id, child_env, child_wm, inv.autoforward, inv.finalize)
+    _report_if_done(run, invc)
     # Always return the invocation (even if finished) so it is recorded against its
     # state and not restarted on the next macrostep; it is dropped when the state exits.
     return invc
 
 
-def _drain_child(run, invc: Invocation) -> None:
-    """Pump the child's own (delayed) queue, then emit done.invoke if it finished."""
-    eq = invc.env.event_queue
-    parent_q = run.env.event_queue
-    while invc.wm.running:
-        due = eq.tick() if hasattr(eq, "tick") else []
-        if not due:
-            break
-        from .algorithm import process_event
-        from dataclasses import replace
+def _report_if_done(run, invc: Invocation) -> None:
+    """Emit ``done.invoke`` once the child has finished."""
+    from .algorithm import final_donedata
 
-        for ev in due:
-            if ev.origin == "#_parent":
-                # a delayed child->parent send that came due while the child is alive
-                parent_q.send(replace(ev, origin=None))
-                continue
-            invc.wm = process_event(invc.env, invc.wm, ev)
-            if not invc.wm.running:
-                break
-    if not invc.wm.running and not invc.done:
-        from .algorithm import final_donedata
-
-        invc.done = True
-        run.env.event_queue.send(
-            Event(f"done.invoke.{invc.invokeid}", final_donedata(invc.env, invc.wm),
-                  type="external", invokeid=invc.invokeid),
-        )
+    if invc.wm.running or invc.done:
+        return
+    invc.done = True
+    run.env.event_queue.send(
+        Event(f"done.invoke.{invc.invokeid}", final_donedata(invc.env, invc.wm),
+              type="external", invokeid=invc.invokeid),
+    )
 
 
 def step_child(run, invc: Invocation, event: Event) -> None:
-    """Deliver an event to a live child (autoforward / targeted send) and pump it."""
+    """Deliver an event to a live child (autoforward / targeted send / its own queue)."""
     from .algorithm import process_event
 
     if invc.done or not invc.wm.running:
         return
     invc.wm = process_event(invc.env, invc.wm, event)
-    _drain_child(run, invc)
+    _report_if_done(run, invc)
+
+
+def deliver_routed(run, event: Event) -> None:
+    """Pass on an event that came back from the queue for a child, or for a child of that child.
+    It is dropped if that child has ended or was cancelled."""
+    token, *rest = event.route
+    for invc in run.invocations.values():
+        if invc.token != token or invc.done:
+            continue
+        event = replace(event, route=tuple(rest))
+        if not rest and event.origin == "#_parent":
+            # a delayed child->parent send that came due while the child is alive
+            run.env.event_queue.send(replace(event, origin=None))
+        else:
+            step_child(run, invc, event)
+        return
+
+
+def cancel_invocation(invc: Invocation) -> None:
+    """Stop a child: it runs its exit actions and stops its own children. It does not report back."""
+    from .algorithm import stop_session
+
+    if invc.done or not invc.wm.running:
+        return
+    env = replace(invc.env, extra={**invc.env.extra, "_parent_queue": _Nowhere()})
+    invc.wm = stop_session(env, invc.wm)

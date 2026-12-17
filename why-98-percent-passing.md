@@ -1,6 +1,6 @@
 # Why W3C conformance sits at 98% (and why that's a choice, not a crack)
 
-The engine passes **153 / 156 runnable** W3C SCXML mandatory-automated ecmascript
+The engine passes **154 / 156 runnable** W3C SCXML mandatory-automated ecmascript
 tests. This doc explains the 6 non-green tests — what they are, why each is left
 alone, and why the remaining 2% is a deliberate, reversible scope decision rather
 than a bug or an oversight.
@@ -25,7 +25,7 @@ than a bug or an oversight.
 | **SKIP** | the loader saw a feature we deliberately don't implement and bailed cleanly |
 | **ERROR** | threw during load/run |
 
-Current tally: **153 PASS, 3 FAIL, 0 INCOMPLETE, 3 SKIP, 0 ERROR.**
+Current tally: **154 PASS, 2 FAIL, 0 INCOMPLETE, 3 SKIP, 0 ERROR.**
 
 `SKIP` is an *honest "not covered"*: rather than let an unsupported-feature chart
 silently FAIL (which would dishonestly imply we tried and got it wrong), the loader
@@ -53,7 +53,7 @@ JavaScript engine" — a project an order of magnitude larger than the entire st
 machine. Notably, **the original `fulcrologic/statecharts` library doesn't implement
 `<script>` flow control either**, so skipping it is faithful to what we ported.
 
-## The 3 FAILs — `test224`, `test530`, `test207`
+## The 2 FAILs — `test224`, `test530`
 
 **`test224`** — the transition guard is an inline IIFE:
 `(function(str, starts){ ...; return str.slice(0, starts.length) === starts; })(Var1, Var2)`.
@@ -67,11 +67,8 @@ to a variable, then `<invoke>` that variable as the child machine. This needs SC
 documents to be first-class runtime *values* threaded through assign → expression →
 invoke. Large surface, essentially never used in practice.
 
-**`test207`** — verifies you *cannot* cancel a delayed event belonging to *another*
-session. Making it pass would need a global multi-session virtual clock advancing every
-session's timers in lockstep so the child's delayed events fire over simulated time —
-and the SCXML spec itself notes *"there is no defined way to refer to an event in
-another process."* So it tests behavior the standard leaves undefined, at a corner.
+**`test207`** used to be listed here as undefined by the spec. It is not: it failed because the
+timers of a child session never fired. It passes since they do.
 
 ## Why leave them — the reasoning
 

@@ -67,7 +67,7 @@ expression-language / spec-undefined edge, **not** the engine:
 |---|---|---|---|
 | Inline `function(){...}` IIFE in a guard | `test224` | **Document as out-of-scope; revisit only via ExecutionModel swap** | Needs a full JS statement interpreter. Upstream doesn't do `<script>` flow control either — faithful to skip. Cheapest fix is dropping a sandboxed JS evaluator (`quickjs`/`js2py`) behind the `ExecutionModel` seam, flipping ~4 tests at once with no engine change. |
 | Inline `<scxml>` as a data *value* | `test530` | **Won't-do (low value)** | Needs SCXML docs as first-class runtime values threaded assign→expr→invoke. Upstream also skips this (its bulk inline-invoke suite, incl. 530, is unsupported — see `_skipped.md`). |
-| Cancel a delayed event in *another* session | `test207` | **Won't-do (spec-undefined)** | The SCXML spec itself says "there is no defined way to refer to an event in another process." Testing genuinely-undefined behavior. |
+| Cancel a delayed event in *another* session | `test207` | **Fixed** | Was filed as spec-undefined. The test failed because timers of child sessions never fired. |
 
 **Newly surfaced corners** (from comparing our source against upstream's skip list — areas
 where behavior is *defined by us* but may be thinly tested):

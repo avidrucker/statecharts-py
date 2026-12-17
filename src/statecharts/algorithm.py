@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import deque
+from dataclasses import replace
 from typing import Iterable, List, NamedTuple, Optional, Set
 
 from .chart import Chart
@@ -80,7 +81,8 @@ class _Run:
             self.history_value = {k: set(v) for k, v in wm.history_value.items()}
             self.running = wm.running
             self.dm_initialized = set(wm.dm_initialized)
-            self.invocations = dict(wm.invocations)
+            # Copies, because stepping a child replaces its memory, and `wm` must not change.
+            self.invocations = {k: replace(v) for k, v in wm.invocations.items()}
         self.internal_queue: deque = deque()
         # Invocation bookkeeping for one macrostep: states entered (and not left again),
         # whose <invoke>s are still to be started, and ids whose state was exited.
@@ -183,6 +185,25 @@ def _exit_interpreter(run: _Run) -> None:
         node = run.chart.node(sid)
         for blk in node.on_exit:
             _run_block(run, blk.content)
+        _cancel_invocations(run, sid)
+
+
+def _cancel_invocations(run: _Run, sid: str) -> None:
+    """Stop the children that the state invoked, right after its onexit (SCXML exitStates)."""
+    from .invocations import cancel_invocation
+
+    for invokeid, invc in run.invocations.items():
+        if invc.state_id == sid and invokeid not in run.exited_invocations:
+            cancel_invocation(invc)
+            run.exited_invocations.add(invokeid)
+
+
+def stop_session(env: Environment, wm: WorkingMemory) -> WorkingMemory:
+    """End a session from outside: run its exit handlers and stop its children."""
+    run = _Run(env, wm)
+    _exit_interpreter(run)
+    run.running = False
+    return run.to_wm()
 
 
 def final_donedata(env: Environment, wm: WorkingMemory):
@@ -203,8 +224,13 @@ def process_event(env: Environment, wm: WorkingMemory, event) -> WorkingMemory:
     run = _Run(env, wm)
     if not run.running:
         return wm
-    run._event = coerce_event(event)
-    ev = run._event
+    ev = coerce_event(event)
+    if ev.route:  # not for this session, but for one that it invoked
+        from .invocations import deliver_routed
+
+        deliver_routed(run, ev)
+        return run.to_wm()
+    run._event = ev
     # An event from an invoked child runs that invocation's <finalize> first.
     if ev.invokeid and ev.invokeid in run.invocations:
         _run_block(run, run.invocations[ev.invokeid].finalize)
@@ -553,9 +579,7 @@ def _exit_states(run: _Run, transitions: List[ET]) -> None:
         for blk in node.on_exit:
             _run_block(run, blk.content)
         run.states_to_invoke.discard(sid)
-        run.exited_invocations.update(
-            invokeid for invokeid, invc in run.invocations.items() if invc.state_id == sid
-        )
+        _cancel_invocations(run, sid)
         run.configuration.discard(sid)
 
 
