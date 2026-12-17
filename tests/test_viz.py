@@ -66,3 +66,14 @@ def test_safe_ids_for_dotted_names():
     out = to_mermaid(chart)
     assert "a_b_c" in out
     assert "a.b.c -->" not in out  # raw dotted id should not leak into an edge
+
+
+def test_mermaid_points_at_the_default_initial_state():
+    """Also in nested states and regions, where the chart fills in the first child."""
+    def lines(opts):
+        nested = statechart({}, state({"id": "a", **opts("x")}, state({"id": "x"})),
+                            parallel({"id": "p"}, state({"id": "r", **opts("y")}, state({"id": "y"}))))
+        return to_mermaid(nested).splitlines()
+    given = lines(lambda first: {"initial": first})
+    assert [x.strip() for x in given if "[*]" in x] == ["[*] --> a", "[*] --> x", "[*] --> y"]
+    assert lines(lambda first: {}) == given

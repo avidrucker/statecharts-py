@@ -33,3 +33,20 @@ def test_scp_c_061_datamodel_not_reapplied_on_entry():
     assert s.data.get("v") == 5, (
         f"datamodel re-applied on entry: v was reset to {s.data.get('v')!r}, expected 5"
     )
+
+
+def test_late_binding_sets_data_on_the_first_entry_only():
+    """#39, the late-binding side of #38: the first entry must apply ``<data>``, and no later one."""
+    from statecharts import Session, data_model, handle, on, ops, state, statechart
+
+    s = Session(statechart(
+        {"initial": "A"},
+        state({"id": "A"}, handle("setv", lambda env, d: [ops.assign("v", 5)]), on("go", "B")),
+        state({"id": "B"}, data_model({"v": 1}), on("back", "A")),
+    ), extra={"_binding": "late"})
+    assert s.data["v"] is None
+    s.send("go")
+    assert s.data["v"] == 1, "the first entry didn't initialize it"
+    for event in ("back", "setv", "go"):
+        s.send(event)
+    assert s.data["v"] == 5, "a later entry initialized it again"
