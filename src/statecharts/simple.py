@@ -45,6 +45,7 @@ class Session:
     def send(self, event, data: Optional[dict] = None) -> "Session":
         from .events import coerce_event
 
+        self._drain_delayed()  # overdue events come before this one
         self.wm = process_event(self.env, self.wm, coerce_event(event, data))
         self._drain_delayed()
         return self

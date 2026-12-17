@@ -11,7 +11,10 @@ Reference: https://www.w3.org/TR/scxml/#AlgorithmforSCXMLInterpretation
 from __future__ import annotations
 
 import logging
+import re
+import uuid
 from collections import deque
+from dataclasses import replace
 from typing import Iterable, List, NamedTuple, Optional, Set
 
 from .chart import Chart
@@ -57,6 +60,9 @@ class ET(NamedTuple):
     transition: Transition
 
 
+_MISSING = object()
+
+
 class _Run:
     """Mutable per-call cursor over a session's state."""
 
@@ -76,7 +82,8 @@ class _Run:
             self.history_value = {k: set(v) for k, v in wm.history_value.items()}
             self.running = wm.running
             self.dm_initialized = set(wm.dm_initialized)
-            self.invocations = dict(wm.invocations)
+            # Copies, because stepping a child replaces its memory, and `wm` must not change.
+            self.invocations = {k: replace(v) for k, v in wm.invocations.items()}
         self.internal_queue: deque = deque()
         # Invocation bookkeeping for one macrostep: states entered (and not left again),
         # whose <invoke>s are still to be started, and ids whose state was exited.
@@ -84,6 +91,22 @@ class _Run:
         self.exited_invocations: Set[str] = set()
         self.settle_iterations = 0
         self._event: Optional[Event] = None
+
+    # The shape of the store is the data model's business, so go through it.
+    def declares(self, location: str) -> bool:
+        model = self.env.data_model
+        if hasattr(model, "declares"):
+            return model.declares(self.datamodel, location)
+        return model.get(self.datamodel, location, _MISSING) is not _MISSING
+
+    def lookup(self, location: str):
+        """The value at a declared location. An undeclared one is an error."""
+        if not self.declares(location):
+            raise _ExecError(f"undeclared location {location!r}")
+        return self.env.data_model.get(self.datamodel, location)
+
+    def assign(self, location: str, value) -> None:
+        self.datamodel = self.env.data_model.transact(self.datamodel, [AssignOp(location, value)])
 
     def data_view(self) -> dict:
         # The DataModel projects the store into the read view seen by expressions
@@ -136,15 +159,16 @@ def initialize(env: Environment, initial: Optional[dict] = None) -> WorkingMemor
         if late and sid != root.id:
             # Late binding: variables exist (undefined) at init; assigned on entry.
             for loc in node.datamodel.data:
-                run.datamodel.setdefault(loc, None)
+                if not run.declares(loc):
+                    run.assign(loc, None)
         else:
             _apply_datamodel(run, node)
             run.dm_initialized.add(sid)
     # Invoked children: overlay <param>/namelist seed data, but only onto variables
     # the child actually declares (undeclared inputs are dropped, per SCXML).
     for loc, val in env.extra.get("_seed_data", {}).items():
-        if loc in run.datamodel:
-            run.datamodel[loc] = val
+        if run.declares(loc):
+            run.assign(loc, val)
     _run_block(run, root.initial_content)
     initial_t = Transition(target=root.initial)
     _enter_states(run, [ET(root.id, initial_t)])
@@ -162,6 +186,25 @@ def _exit_interpreter(run: _Run) -> None:
         node = run.chart.node(sid)
         for blk in node.on_exit:
             _run_block(run, blk.content)
+        _cancel_invocations(run, sid)
+
+
+def _cancel_invocations(run: _Run, sid: str) -> None:
+    """Stop the children that the state invoked, right after its onexit (SCXML exitStates)."""
+    from .invocations import cancel_invocation
+
+    for invokeid, invc in run.invocations.items():
+        if invc.state_id == sid and invokeid not in run.exited_invocations:
+            cancel_invocation(invc)
+            run.exited_invocations.add(invokeid)
+
+
+def stop_session(env: Environment, wm: WorkingMemory) -> WorkingMemory:
+    """End a session from outside: run its exit handlers and stop its children."""
+    run = _Run(env, wm)
+    _exit_interpreter(run)
+    run.running = False
+    return run.to_wm()
 
 
 def final_donedata(env: Environment, wm: WorkingMemory):
@@ -182,8 +225,13 @@ def process_event(env: Environment, wm: WorkingMemory, event) -> WorkingMemory:
     run = _Run(env, wm)
     if not run.running:
         return wm
-    run._event = coerce_event(event)
-    ev = run._event
+    ev = coerce_event(event)
+    if ev.route:  # not for this session, but for one that it invoked
+        from .invocations import deliver_routed
+
+        deliver_routed(run, ev)
+        return run.to_wm()
+    run._event = ev
     # An event from an invoked child runs that invocation's <finalize> first.
     if ev.invokeid and ev.invokeid in run.invocations:
         _run_block(run, run.invocations[ev.invokeid].finalize)
@@ -532,9 +580,7 @@ def _exit_states(run: _Run, transitions: List[ET]) -> None:
         for blk in node.on_exit:
             _run_block(run, blk.content)
         run.states_to_invoke.discard(sid)
-        run.exited_invocations.update(
-            invokeid for invokeid, invc in run.invocations.items() if invc.state_id == sid
-        )
+        _cancel_invocations(run, sid)
         run.configuration.discard(sid)
 
 
@@ -653,7 +699,8 @@ def _resolve(run: _Run, spec):
     if spec is None:
         return {}
     if callable(spec):
-        return run.env.execution_model.run(run.env, run.data_view(), spec) or {}
+        value = run.env.execution_model.run(run.env, run.data_view(), spec)
+        return {} if value is None else value
     return spec
 
 
@@ -681,7 +728,7 @@ def _eval_donedata(run: _Run, node: StateNode):
     if node.donedata is None:
         return None  # no <donedata> => done event has undefined data
     try:
-        return run.env.execution_model.run(run.env, run.data_view(), node.donedata) or None
+        return run.env.execution_model.run(run.env, run.data_view(), node.donedata)
     except Exception:  # noqa: BLE001
         _raise_error(run)
         return None
@@ -719,9 +766,7 @@ def _send_data(run: _Run, item: Send):
         return _resolve(run, item.data)
     payload = {}
     for name in item.namelist:
-        if name not in run.datamodel:
-            raise _ExecError(f"<send> namelist references undeclared location {name!r}")
-        payload[name] = run.datamodel.get(name)
+        payload[name] = run.lookup(name)
     for name, value_expr in item.params:
         payload[name] = _ev(run, value_expr)
     return payload if (item.namelist or item.params) else None
@@ -736,12 +781,15 @@ def _exec_one(run: _Run, item) -> None:
         if root.startswith("_"):
             # System variables (_event, _sessionid, _name, _ioprocessors, ...) are read-only.
             raise _ExecError(f"cannot assign to system variable {item.location!r}")
-        if root not in run.datamodel:
+        if not run.declares(root):
             # SCXML: assignment to an undeclared location is an error.
             raise _ExecError(f"assign to undeclared location {item.location!r}")
-        run.datamodel = env.data_model.transact(
-            run.datamodel, [AssignOp(item.location, _ev(run, item.expr))]
-        )
+        value = _ev(run, item.expr)
+        if root != item.location and not run.declares(item.location):
+            value = _with_part(run.lookup(root), _path(item.location), value, item.location)
+            run.assign(root, value)
+        else:
+            run.assign(item.location, value)
     elif isinstance(item, Raise):
         run.internal_queue.append(Event(item.event, _resolve(run, item.data), type="internal"))
     elif isinstance(item, Log):
@@ -759,17 +807,18 @@ def _exec_one(run: _Run, item) -> None:
         if not (isinstance(item.item, str) and item.item.isidentifier()):
             raise _ExecError(f"<foreach> item is not a valid location: {item.item!r}")
         for i, elem in enumerate(list(array)):  # copy: mutating source won't affect us
-            run.datamodel[item.item] = elem
+            run.assign(item.item, elem)
             if item.index is not None:
-                run.datamodel[item.index] = i
+                run.assign(item.index, i)
             _execute_content(run, item.content)
     elif isinstance(item, Send):
         name = item.event if item.event is not None else _ev(run, item.event_expr)
         data = _send_data(run, item)
         sendid = item.id
         if sendid is None and item.id_location is not None:
-            sendid = f"sendid-{id(item)}"
-            run.datamodel[item.id_location] = sendid
+            # Unique for every send, also after a stored session is loaded by another process.
+            sendid = f"sendid-{uuid.uuid4().hex}"
+            run.assign(item.id_location, sendid)
         delay = item.delay
         if item.delay_expr is not None:
             delay = _parse_delay(_ev(run, item.delay_expr))
@@ -829,6 +878,34 @@ def _exec_one(run: _Run, item) -> None:
         raise TypeError(f"Not executable content: {item!r}")
 
 
+_PATH_PART = re.compile(r"""\.([^\W\d]\w*)|\[\s*(?:(\d+)|'([^']*)'|"([^"]*)")\s*\]""")
+
+
+def _path(location: str) -> list:
+    """The steps below the root of ``root.name[0]['key']``."""
+    pos = min(i for i in (location.find("."), location.find("[")) if i >= 0)
+    steps: list = []
+    while pos < len(location):
+        m = _PATH_PART.match(location, pos)
+        if m is None:
+            raise _ExecError(f"<assign>: invalid location {location!r}")
+        steps.append(int(m[2]) if m[2] else next(x for x in (m[1], m[3], m[4]) if x is not None))
+        pos = m.end()
+    return steps
+
+
+def _with_part(whole, steps: list, value, location: str):
+    """A copy of ``whole`` with the part at ``steps`` replaced. Older working memory may share ``whole``."""
+    if not steps:
+        return value
+    step, rest = steps[0], steps[1:]
+    if isinstance(whole, dict) and (not rest or step in whole):
+        return {**whole, step: _with_part(whole.get(step), rest, value, location)}
+    if isinstance(whole, list) and isinstance(step, int) and step < len(whole):
+        return [*whole[:step], _with_part(whole[step], rest, value, location), *whole[step + 1:]]
+    raise _ExecError(f"<assign>: no such location {location!r}")
+
+
 def _parse_delay(spec) -> int:
     """Parse an SCXML delay (``"1s"``, ``"1.5s"``, ``".5s"``, ``"100ms"``) to ms."""
     if spec is None:
@@ -837,7 +914,7 @@ def _parse_delay(spec) -> int:
         return int(spec)
     s = str(spec).strip()
     if s.endswith("ms"):
-        return int(float(s[:-2]))
+        return round(float(s[:-2]))
     if s.endswith("s"):
-        return int(float(s[:-1]) * 1000)
+        return round(float(s[:-1]) * 1000)
     return int(float(s))

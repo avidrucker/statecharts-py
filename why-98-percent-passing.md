@@ -1,6 +1,6 @@
 # Why W3C conformance sits at 98% (and why that's a choice, not a crack)
 
-The engine passes **153 / 156 runnable** W3C SCXML mandatory-automated ecmascript
+The engine passes **154 / 156 runnable** W3C SCXML mandatory-automated ecmascript
 tests. This doc explains the 6 non-green tests — what they are, why each is left
 alone, and why the remaining 2% is a deliberate, reversible scope decision rather
 than a bug or an oversight.
@@ -25,7 +25,7 @@ than a bug or an oversight.
 | **SKIP** | the loader saw a feature we deliberately don't implement and bailed cleanly |
 | **ERROR** | threw during load/run |
 
-Current tally: **153 PASS, 3 FAIL, 0 INCOMPLETE, 3 SKIP, 0 ERROR.**
+Current tally: **154 PASS, 2 FAIL, 0 INCOMPLETE, 3 SKIP, 0 ERROR.**
 
 `SKIP` is an *honest "not covered"*: rather than let an unsupported-feature chart
 silently FAIL (which would dishonestly imply we tried and got it wrong), the loader
@@ -53,7 +53,7 @@ JavaScript engine" — a project an order of magnitude larger than the entire st
 machine. Notably, **the original `fulcrologic/statecharts` library doesn't implement
 `<script>` flow control either**, so skipping it is faithful to what we ported.
 
-## The 3 FAILs — `test224`, `test530`, `test207`
+## The 2 FAILs — `test224`, `test530`
 
 **`test224`** — the transition guard is an inline IIFE:
 `(function(str, starts){ ...; return str.slice(0, starts.length) === starts; })(Var1, Var2)`.
@@ -67,20 +67,17 @@ to a variable, then `<invoke>` that variable as the child machine. This needs SC
 documents to be first-class runtime *values* threaded through assign → expression →
 invoke. Large surface, essentially never used in practice.
 
-**`test207`** — verifies you *cannot* cancel a delayed event belonging to *another*
-session. Making it pass would need a global multi-session virtual clock advancing every
-session's timers in lockstep so the child's delayed events fire over simulated time —
-and the SCXML spec itself notes *"there is no defined way to refer to an event in
-another process."* So it tests behavior the standard leaves undefined, at a corner.
+**`test207`** used to be listed here as undefined by the spec. It is not: it failed because the
+timers of a child session never fired. It passes since they do.
 
 ## Why leave them — the reasoning
 
 1. **Cost vs. value is lopsided.** Each remaining test needs a disproportionately
-   large feature (a JS interpreter; SCXML-as-data; a multi-session clock) to satisfy a
+   large feature (a JS interpreter; SCXML-as-data) to satisfy a
    corner that real statechart users essentially never touch.
 2. **It's a scope boundary, not a defect.** This library is a faithful port of the
    *state-machine algorithm* plus a *pragmatic expression subset* — not, and not
-   claiming to be, a complete JavaScript engine. Five of the six tests are really
+   claiming to be, a complete JavaScript engine. Four of the five tests are really
    asking "did you reimplement all of JavaScript?", which is a different goal.
 3. **It's reversible by design.** If `<script>` were ever needed, you would *not*
    rewrite the engine — you'd swap a real JS evaluator in behind the `ExecutionModel`
@@ -91,6 +88,5 @@ another process."* So it tests behavior the standard leaves undefined, at a corn
 
 The cheapest win by far is bundling `test224` with the three `<script>` tests: drop a
 real sandboxed JS evaluator (e.g. `quickjs`/`js2py`) in behind the `ExecutionModel`
-seam and ~4 tests flip at once, no engine changes. `test530` (SCXML-as-data) and
-`test207` (cross-session timing) are higher-effort and lower-value — see
+seam and ~4 tests flip at once, no engine changes. `test530` (SCXML-as-data) is higher-effort and lower-value — see
 [`current-wont-dos.md`](./current-wont-dos.md).

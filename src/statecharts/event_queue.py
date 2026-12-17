@@ -14,10 +14,18 @@ from .events import Event
 
 
 class Clock:
-    """Real wall-clock time in seconds."""
+    """Real elapsed time in seconds. Changes to the system time don't affect it, but it starts
+    over when the machine reboots, so use :class:`WallClock` for times that are stored."""
 
     def now(self) -> float:
         return time.monotonic()
+
+
+class WallClock(Clock):
+    """Seconds since the Unix epoch: means the same after a reboot and on another machine."""
+
+    def now(self) -> float:
+        return time.time()
 
 
 class ManualClock:
@@ -58,6 +66,12 @@ class MemoryEventQueue:
         due_ids = {id(e) for e in ready}
         self._pending = [e for e in self._pending if id(e) not in due_ids]
         return [e[2] for e in ready]
+
+    def time_to_next(self) -> Optional[float]:
+        """Seconds until the next event is due, or None if none is waiting."""
+        if not self._pending:
+            return None
+        return max(0.0, min(e[0] for e in self._pending) - self.clock.now())
 
     @property
     def empty(self) -> bool:

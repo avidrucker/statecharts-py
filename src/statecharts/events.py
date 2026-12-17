@@ -23,6 +23,8 @@ class Event:
     origin: Optional[str] = None
     origintype: Optional[str] = None
     invokeid: Optional[str] = None
+    # Engine use: which invocation, then which invocation inside that one, the event is for.
+    route: tuple = ()
 
     def as_data(self) -> dict:
         """The ``_event`` view exposed to guard/action expressions."""
@@ -43,7 +45,7 @@ def coerce_event(ev: Any, data: Optional[Mapping] = None) -> Event:
         if data:
             base = dict(ev.data) if isinstance(ev.data, dict) else {}
             base.update(data)
-            return Event(ev.name, base, ev.type, ev.sendid, ev.origin, ev.origintype, ev.invokeid)
+            return Event(ev.name, base, ev.type, ev.sendid, ev.origin, ev.origintype, ev.invokeid, ev.route)
         return ev
     return Event(str(ev), dict(data) if data else None)
 

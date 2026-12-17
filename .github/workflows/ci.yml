@@ -33,4 +33,4 @@ jobs:
       - name: Unit + smoke tests
         run: pytest
       - name: W3C conformance (regression floor)
-        run: python tests/w3c/runner.py --min 153
+        run: python tests/w3c/runner.py --min 154

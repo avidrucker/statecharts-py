@@ -75,11 +75,10 @@ A test passes by reaching `<final id="pass">`.
 python3 tests/w3c/runner.py        # full report (add -v for INCOMPLETE/ERROR detail)
 ```
 
-Current result: **153 / 156 runnable tests pass (98%)**, 0 errors. Only 3 tests are
-skipped (`<script>` ecmascript bodies). The 3 remaining failures are narrow gaps:
-inline `function(){...}` IIFEs in the expression evaluator, using inline SCXML as a
-data *value*, and cancelling a delayed event in another live session (which the spec
-itself notes is undefined).
+Current result: **154 / 156 runnable tests pass (98%)**, 0 errors. Only 3 tests are
+skipped (`<script>` ecmascript bodies). The 2 remaining failures are narrow gaps:
+inline `function(){...}` IIFEs in the expression evaluator, and using inline SCXML as a
+data *value*.
 
 The missing 2% is conformance of the *embedded scripting language*, not the
 state-machine engine — a deliberate, reversible scope choice. See
