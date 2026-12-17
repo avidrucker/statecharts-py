@@ -101,11 +101,11 @@ there is no "tool under repair" caveat; use the `pmtools` commands normally.
   has **zero runtime dependencies**; the runner loads `tests/test_*.py` and calls each
   top-level `test_*` function with no arguments (no pytest, no fixtures) — keep new tests in
   that shape so the default install stays dependency-free.
-- **E2 — Conformance floor: `python3 tests/w3c/runner.py --min 150`.** A change must not drop
-  the W3C pass count below 150 (current: 153). Both E1 and E2 are what `pmtools close`
+- **E2 — Conformance floor: `python3 tests/w3c/runner.py --min 153`.** A change must not drop
+  the W3C pass count below 153 (the current count). Both E1 and E2 are what `pmtools close`
   runs as `close.verify` (cwd = worktree, no `.venv` needed — they're zero-dep).
 - **E3 — CI is the merge gate** (`.github/workflows/ci.yml`): `pytest` + `python
-  tests/w3c/runner.py --min 150` across Python 3.10–3.13. `pytest` is a dev-only extra
+  tests/w3c/runner.py --min 153` across Python 3.10–3.13. `pytest` is a dev-only extra
   (`pip install -e ".[dev]"`); it discovers the same `test_*` functions.
 
 ## F. Testing discipline
