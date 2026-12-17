@@ -82,7 +82,7 @@ def start_invocation(run, state_id: str, inv: Invoke) -> Optional[Invocation]:
         src = inv.src if inv.src_expr is None else evaluate(inv.src_expr)
         # Child data from namelist/<param>, assigned over the child's own init. A
         # namelist must name locations in the *parent* data model.
-        seed = {name: run.datamodel[name] for name in inv.namelist}
+        seed = {name: run.lookup(name) for name in inv.namelist}
         seed.update((name, evaluate(expr)) for name, expr in inv.params)
     except Exception:  # noqa: BLE001  (any argument error -> error.execution)
         _raise_error(run)
@@ -95,7 +95,7 @@ def start_invocation(run, state_id: str, inv: Invoke) -> Optional[Invocation]:
     if invokeid is None:
         invokeid = f"{state_id}.{next(_ids)}"
     if inv.id_location is not None:
-        run.datamodel[inv.id_location] = invokeid
+        run.assign(inv.id_location, invokeid)
 
     try:
         child_chart = _resolve_child_chart(run, inv, src)

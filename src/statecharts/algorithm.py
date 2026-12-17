@@ -11,6 +11,7 @@ Reference: https://www.w3.org/TR/scxml/#AlgorithmforSCXMLInterpretation
 from __future__ import annotations
 
 import logging
+import re
 from collections import deque
 from typing import Iterable, List, NamedTuple, Optional, Set
 
@@ -57,6 +58,9 @@ class ET(NamedTuple):
     transition: Transition
 
 
+_MISSING = object()
+
+
 class _Run:
     """Mutable per-call cursor over a session's state."""
 
@@ -84,6 +88,22 @@ class _Run:
         self.exited_invocations: Set[str] = set()
         self.settle_iterations = 0
         self._event: Optional[Event] = None
+
+    # The shape of the store is the data model's business, so go through it.
+    def declares(self, location: str) -> bool:
+        model = self.env.data_model
+        if hasattr(model, "declares"):
+            return model.declares(self.datamodel, location)
+        return model.get(self.datamodel, location, _MISSING) is not _MISSING
+
+    def lookup(self, location: str):
+        """The value at a declared location. An undeclared one is an error."""
+        if not self.declares(location):
+            raise _ExecError(f"undeclared location {location!r}")
+        return self.env.data_model.get(self.datamodel, location)
+
+    def assign(self, location: str, value) -> None:
+        self.datamodel = self.env.data_model.transact(self.datamodel, [AssignOp(location, value)])
 
     def data_view(self) -> dict:
         # The DataModel projects the store into the read view seen by expressions
@@ -136,15 +156,16 @@ def initialize(env: Environment, initial: Optional[dict] = None) -> WorkingMemor
         if late and sid != root.id:
             # Late binding: variables exist (undefined) at init; assigned on entry.
             for loc in node.datamodel.data:
-                run.datamodel.setdefault(loc, None)
+                if not run.declares(loc):
+                    run.assign(loc, None)
         else:
             _apply_datamodel(run, node)
             run.dm_initialized.add(sid)
     # Invoked children: overlay <param>/namelist seed data, but only onto variables
     # the child actually declares (undeclared inputs are dropped, per SCXML).
     for loc, val in env.extra.get("_seed_data", {}).items():
-        if loc in run.datamodel:
-            run.datamodel[loc] = val
+        if run.declares(loc):
+            run.assign(loc, val)
     _run_block(run, root.initial_content)
     initial_t = Transition(target=root.initial)
     _enter_states(run, [ET(root.id, initial_t)])
@@ -719,9 +740,7 @@ def _send_data(run: _Run, item: Send):
         return _resolve(run, item.data)
     payload = {}
     for name in item.namelist:
-        if name not in run.datamodel:
-            raise _ExecError(f"<send> namelist references undeclared location {name!r}")
-        payload[name] = run.datamodel.get(name)
+        payload[name] = run.lookup(name)
     for name, value_expr in item.params:
         payload[name] = _ev(run, value_expr)
     return payload if (item.namelist or item.params) else None
@@ -736,12 +755,15 @@ def _exec_one(run: _Run, item) -> None:
         if root.startswith("_"):
             # System variables (_event, _sessionid, _name, _ioprocessors, ...) are read-only.
             raise _ExecError(f"cannot assign to system variable {item.location!r}")
-        if root not in run.datamodel:
+        if not run.declares(root):
             # SCXML: assignment to an undeclared location is an error.
             raise _ExecError(f"assign to undeclared location {item.location!r}")
-        run.datamodel = env.data_model.transact(
-            run.datamodel, [AssignOp(item.location, _ev(run, item.expr))]
-        )
+        value = _ev(run, item.expr)
+        if root != item.location and not run.declares(item.location):
+            value = _with_part(run.lookup(root), _path(item.location), value, item.location)
+            run.assign(root, value)
+        else:
+            run.assign(item.location, value)
     elif isinstance(item, Raise):
         run.internal_queue.append(Event(item.event, _resolve(run, item.data), type="internal"))
     elif isinstance(item, Log):
@@ -759,9 +781,9 @@ def _exec_one(run: _Run, item) -> None:
         if not (isinstance(item.item, str) and item.item.isidentifier()):
             raise _ExecError(f"<foreach> item is not a valid location: {item.item!r}")
         for i, elem in enumerate(list(array)):  # copy: mutating source won't affect us
-            run.datamodel[item.item] = elem
+            run.assign(item.item, elem)
             if item.index is not None:
-                run.datamodel[item.index] = i
+                run.assign(item.index, i)
             _execute_content(run, item.content)
     elif isinstance(item, Send):
         name = item.event if item.event is not None else _ev(run, item.event_expr)
@@ -769,7 +791,7 @@ def _exec_one(run: _Run, item) -> None:
         sendid = item.id
         if sendid is None and item.id_location is not None:
             sendid = f"sendid-{id(item)}"
-            run.datamodel[item.id_location] = sendid
+            run.assign(item.id_location, sendid)
         delay = item.delay
         if item.delay_expr is not None:
             delay = _parse_delay(_ev(run, item.delay_expr))
@@ -827,6 +849,34 @@ def _exec_one(run: _Run, item) -> None:
         _apply_ops(run, item(env, run.data_view()))
     else:
         raise TypeError(f"Not executable content: {item!r}")
+
+
+_PATH_PART = re.compile(r"""\.([^\W\d]\w*)|\[\s*(?:(\d+)|'([^']*)'|"([^"]*)")\s*\]""")
+
+
+def _path(location: str) -> list:
+    """The steps below the root of ``root.name[0]['key']``."""
+    pos = min(i for i in (location.find("."), location.find("[")) if i >= 0)
+    steps: list = []
+    while pos < len(location):
+        m = _PATH_PART.match(location, pos)
+        if m is None:
+            raise _ExecError(f"<assign>: invalid location {location!r}")
+        steps.append(int(m[2]) if m[2] else next(x for x in (m[1], m[3], m[4]) if x is not None))
+        pos = m.end()
+    return steps
+
+
+def _with_part(whole, steps: list, value, location: str):
+    """A copy of ``whole`` with the part at ``steps`` replaced. Older working memory may share ``whole``."""
+    if not steps:
+        return value
+    step, rest = steps[0], steps[1:]
+    if isinstance(whole, dict) and (not rest or step in whole):
+        return {**whole, step: _with_part(whole.get(step), rest, value, location)}
+    if isinstance(whole, list) and isinstance(step, int) and step < len(whole):
+        return [*whole[:step], _with_part(whole[step], rest, value, location), *whole[step + 1:]]
+    raise _ExecError(f"<assign>: no such location {location!r}")
 
 
 def _parse_delay(spec) -> int:

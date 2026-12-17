@@ -76,70 +76,79 @@ class NormalizedDataModel:
     """A DataModel (see protocols.DataModel) backed by a normalized store."""
 
     @staticmethod
-    def _ensure(store: dict) -> dict:
-        store.setdefault("db", {})
-        store.setdefault("actors", {})
-        store.setdefault("aliases", {})
-        store.setdefault("local", {})
-        return store
+    def _section(store: dict, name: str) -> dict:
+        return store.get(name) or {}
 
     def _alias_target(self, store: dict, alias: str):
-        spec = store["aliases"].get(alias)
+        spec = self._section(store, "aliases").get(alias)
         if spec is None:
             return None
         actor_name, attr = spec
-        ident_ = store["actors"].get(actor_name)
+        ident_ = self._section(store, "actors").get(actor_name)
         if ident_ is None:
             return None
         return ident_, attr
 
     def _entity(self, store: dict, ident_: Ident) -> dict:
-        return store["db"].setdefault(ident_[0], {}).setdefault(ident_[1], {})
+        """Read only: ``{}`` for an entity that doesn't exist."""
+        return self._section(store, "db").get(ident_[0], {}).get(ident_[1], {})
 
     # -- DataModel protocol -------------------------------------------------
     def get(self, store: dict, location: str, default: Any = None) -> Any:
-        self._ensure(store)
-        if location in store["local"]:
-            return store["local"][location]
+        local = self._section(store, "local")
+        if location in local:
+            return local[location]
         target = self._alias_target(store, location)
         if target is not None:
             ident_, attr = target
             return self._entity(store, ident_).get(attr, default)
         return default
 
+    def declares(self, store: dict, location: str) -> bool:
+        """An alias with a bound actor can be assigned even before its attribute exists."""
+        return location in self._section(store, "local") or self._alias_target(store, location) is not None
+
     def as_data(self, store: dict) -> dict:
         """Flat read view: scalar locals + every alias resolved to its value, plus
         ``__db__``/``__actors__`` for :func:`resolve_actors`."""
-        self._ensure(store)
-        view = dict(store["local"])
-        for alias in store["aliases"]:
+        view = dict(self._section(store, "local"))
+        for alias in self._section(store, "aliases"):
             target = self._alias_target(store, alias)
             if target is not None:
                 ident_, attr = target
                 view[alias] = self._entity(store, ident_).get(attr)
-        view["__db__"] = store["db"]
-        view["__actors__"] = store["actors"]
+        view["__db__"] = self._section(store, "db")
+        view["__actors__"] = self._section(store, "actors")
         return view
 
     def transact(self, store: dict, ops) -> dict:
+        """Returns a new store. Whatever an op changes is copied first, since older working
+        memory may still refer to the same tables."""
         from .ops import AssignOp, DeleteOp
 
-        self._ensure(store)
-        if ops is None:
-            return store
-        for op in ops:
+        store = {**store, **{name: dict(self._section(store, name)) for name in ("db", "actors", "aliases", "local")}}
+
+        def write(ident_: Ident, attr: str, value: Any) -> None:
+            table = dict(store["db"].get(ident_[0], {}))
+            table[ident_[1]] = {**table.get(ident_[1], {}), attr: value}
+            store["db"][ident_[0]] = table
+
+        for op in ops or ():
             if isinstance(op, AssocAliasOp):
                 target = self._alias_target(store, op.alias)
                 if target is None:
                     raise KeyError(f"unknown alias or unbound actor: {op.alias!r}")
-                ident_, attr = target
-                self._entity(store, ident_)[attr] = op.value
+                write(*target, op.value)
             elif isinstance(op, SetActorOp):
                 store["actors"][op.actor] = op.ident
             elif isinstance(op, AssocIdentOp):
-                self._entity(store, op.ident)[op.attr] = op.value
+                write(op.ident, op.attr, op.value)
             elif isinstance(op, AssignOp):
-                store["local"][op.location] = op.value
+                target = None if op.location in store["local"] else self._alias_target(store, op.location)
+                if target is not None:  # a local with this name would hide the alias
+                    write(*target, op.value)
+                else:
+                    store["local"][op.location] = op.value
             elif isinstance(op, DeleteOp):
                 store["local"].pop(op.location, None)
             else:
