@@ -37,7 +37,7 @@ except ModuleNotFoundError:  # pragma: no cover
 
 from statecharts import (
     ChartRegistry, ManualClock, Script, statechart, state, final, on,
-    send_after, handle, ops, transition,
+    data_model, send_after, handle, ops, transition,
 )
 from statecharts.durable import event_from_jsonable
 from statecharts.events import coerce_event
@@ -490,3 +490,179 @@ def test_control_pg_a_failing_event_does_not_stop_other_sessions(store, rt, cloc
     rt.enqueue("good", "ok")
     assert rt.tick(lease=5.0) == 1
     assert "t" in rt.load("good").configuration
+
+
+# ================================================================ one session, many workers (#35)
+# ``control`` tests pass with and without the fix; ``prove`` tests fail without it.
+
+def _counting_chart():
+    """Appends each event's number to ``seen``. Two deliveries at once lose an entry."""
+    def add(env, data):
+        time.sleep(0.002)  # give the other workers time to get in between
+        return [ops.assign("seen", [*data["seen"], data["_event"]["data"]["i"]])]
+    return statechart({"initial": "s"}, data_model({"seen": []}), state({"id": "s"}, handle("e", add)))
+
+
+def _run_workers(schema, n, lease=60.0):
+    """``n`` workers, each with its own connection, until no timer is left."""
+    errors = []
+
+    def work():
+        store = PostgresStore(DSN, clock=ManualClock(1.0), schema=schema)
+        try:
+            rt = PostgresRuntime(store, ChartRegistry().register("c", _counting_chart()))
+            stop = time.monotonic() + 30
+            while store.conn.execute("SELECT 1 FROM timers LIMIT 1").fetchone():
+                rt.tick(lease=lease)
+                assert time.monotonic() < stop, "the workers are stuck"
+        except BaseException as exc:  # a thread's error would go unnoticed
+            errors.append(exc)
+        finally:
+            store.close()
+
+    threads = [threading.Thread(target=work) for _ in range(n)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not errors, errors
+
+
+def _seen_by(workers, sessions=3, events=25):
+    """What each session saw of its events 0..n, delivered by that many workers."""
+    schema = _new_schema()
+    store = PostgresStore(DSN, clock=ManualClock(), schema=schema)
+    try:
+        rt = PostgresRuntime(store, ChartRegistry().register("c", _counting_chart()))
+        for s in range(sessions):
+            rt.start("c", f"s{s}")
+        for i in range(events):
+            for s in range(sessions):
+                rt.enqueue(f"s{s}", coerce_event("e", {"i": i}))
+        _run_workers(schema, workers)
+        assert store.dead_letters() == []
+        return [rt.load(f"s{s}").datamodel["seen"] for s in range(sessions)]
+    finally:
+        store.close()
+        _drop(schema)
+
+
+def test_control_pg_one_worker_keeps_every_sessions_order():
+    if not _PG_OK:
+        return _skip("Postgres unavailable")
+    assert _seen_by(workers=1) == [list(range(25))] * 3
+
+
+def test_prove_pg_many_workers_keep_every_sessions_order():
+    if not _PG_OK:
+        return _skip("Postgres unavailable")
+    assert _seen_by(workers=6) == [list(range(25))] * 3
+
+
+@_with_store
+def test_control_pg_other_sessions_run_at_the_same_time(store, rt, clock):
+    for s in ("a", "b"):
+        store.enqueue(s, coerce_event("go"), 0.0)
+    assert [store.claim(1.0)["session_id"] for _ in range(2)] == ["a", "b"]
+
+
+@_with_store
+def test_prove_pg_a_later_event_waits_for_the_one_being_delivered(store, rt, clock):
+    for name in ("e1", "e2"):
+        store.enqueue("s", coerce_event(name), 0.0)
+    first = store.claim(1.0, lease=5.0)
+    assert _decode(first).name == "e1"
+    assert store.claim(1.0, lease=5.0) is None, "e2 overtook e1"
+    store.delete_timer(first["id"])
+    assert _decode(store.claim(1.0, lease=5.0)).name == "e2"
+
+
+@_with_store
+def test_prove_pg_an_earlier_event_that_arrives_late_waits_too(store, rt, clock):
+    """It is due before the one being delivered, but two at once would lose a change."""
+    store.enqueue("s", coerce_event("running"), 5.0)
+    running = store.claim(10.0, lease=5.0)
+    store.enqueue("s", coerce_event("late"), 1.0)
+    assert store.claim(10.0, lease=5.0) is None
+    again = store.claim(16.0, lease=5.0)  # the worker died: its event goes first
+    assert again["id"] == running["id"]
+    store.delete_timer(again["id"])
+    assert _decode(store.claim(16.0, lease=5.0)).name == "late"
+
+
+@_with_store
+def test_prove_pg_a_failing_event_holds_up_its_session_until_it_is_dead(store, rt, clock):
+    rt.start("c", "s")
+    rt.enqueue("s", "poison")
+    rt.enqueue("s", "ok")
+    _ticks(rt, clock, 4)
+    assert "s" in rt.load("s").configuration, "ok overtook the failing event"
+    _ticks(rt, clock, 1)
+    assert "t" in rt.load("s").configuration
+    assert len(store.dead_letters()) == 1
+
+
+@_with_store
+def test_prove_pg_next_due_skips_events_that_have_to_wait(store, rt, clock):
+    """A worker that sleeps until ``next_due`` would otherwise spin."""
+    store.enqueue("s", coerce_event("e1"), 0.0)
+    store.enqueue("s", coerce_event("e2"), 1.0)
+    store.enqueue("other", coerce_event("e3"), 7.0)
+    assert store.next_due() == 0.0
+    claimed = store.claim(2.0)
+    assert store.next_due() == 7.0
+    store.delete_timer(claimed["id"])
+    assert store.next_due() == 1.0
+
+
+@_with_store
+def test_prove_pg_the_database_refuses_a_second_delivery(store, rt, clock):
+    """The query alone can't prevent it: two workers may look at the same moment."""
+    for name in ("e1", "e2"):
+        store.enqueue("s", coerce_event(name), 0.0)
+    store.claim(1.0)
+    try:
+        store.conn.execute("UPDATE timers SET status='in_flight', claimed_at=1")
+    except psycopg.errors.UniqueViolation:
+        return
+    raise AssertionError("two events of one session are being delivered")
+
+
+@_with_store
+def test_prove_pg_a_store_from_before_is_upgraded(store, rt, clock):
+    """There, two events of a session could be leased at once."""
+    store.conn.execute("DROP INDEX IF EXISTS timers_one_per_session")
+    for name in ("e1", "e2"):
+        store.enqueue("s", coerce_event(name), 0.0)
+    store.conn.execute("UPDATE timers SET status='in_flight', claimed_at=1")
+    newer = PostgresStore(DSN, schema=store.schema)
+    try:
+        assert newer.conn.execute("SELECT COUNT(*) AS n FROM timers").fetchone()["n"] == 2
+        assert newer.conn.execute("SELECT COUNT(*) AS n FROM timers WHERE status='in_flight'").fetchone()["n"] == 1
+        assert _decode(newer.claim(100.0, lease=5.0)).name == "e1"
+        assert newer.claim(100.0, lease=5.0) is None
+    finally:
+        newer.close()
+
+
+@_with_store
+def test_prove_pg_two_claims_at_the_same_moment(store, rt, clock):
+    """Worker A has claimed "running" but not committed. "late" looks free to B, until A commits."""
+    store.enqueue("s", coerce_event("running"), 5.0)
+    other = PostgresStore(DSN, clock=clock, schema=store.schema)
+    admin = PostgresStore(DSN, clock=clock, schema=store.schema)
+    got = []
+    try:
+        with store.conn.transaction():
+            assert _decode(store.claim(10.0)).name == "running"
+            admin.enqueue("s", coerce_event("late"), 1.0)
+            b = threading.Thread(target=lambda: got.append(other.claim(10.0)))
+            b.start()
+            b.join(0.3)
+            assert b.is_alive(), "B didn't wait for A"
+        b.join(10)
+        assert got == [None]
+        assert len(_timers(store)) == 2
+    finally:
+        other.close()
+        admin.close()

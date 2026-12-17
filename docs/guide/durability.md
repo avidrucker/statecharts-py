@@ -97,23 +97,22 @@ while True:                    # one worker; run this on as many nodes as you li
   the store's default is `PostgresStore.DEFAULT_LEASE_S`.
 - **Many workers, no coordination** — `FOR UPDATE SKIP LOCKED` lets N `tick()` loops on N nodes
   pull disjoint rows without blocking on a shared queue head.
+- **One event per session at a time** — a session's events are delivered in order, whichever workers
+  take them. Parallelism comes from having many sessions. On upgrade, stop the workers of older
+  versions first: they don't expect the database to enforce this.
 
 ## Known limitations
 
 The Postgres backend is deliberately minimal today (the SQLite-specific exactly-once machinery
-does **not** port — see the module docstring). Two gaps to know about, both scoped as follow-ups
-in the [design doc](../design/postgres-durability.md) (RQ4):
+does **not** port — see the module docstring):
 
-- **No per-session ordering across workers.** Two workers may process one session's events
-  concurrently, so a later event can overtake an earlier one. If you need a session's events
-  serialized, that requires a per-session advisory lock (or claim-by-`session_id`) — not yet
-  built.
+- **A failing event holds up its session**, as in SQLite, but retries are spaced by the lease: with
+  the default of 30 s, about two minutes until it is dead-lettered. Other sessions carry on.
+- **A handler that outlives its lease runs twice at once.** Another worker takes over its event, and
+  the slow one may then overwrite the session. Size the lease above your slowest handler.
 - **A worker that dies doesn't count as a failed attempt.** An event whose handler raises moves to
   `dead_letters` after 5 attempts (`PostgresRuntime.DEAD_LETTER_CAP`); read them with
   `PostgresStore.dead_letters()`. An event whose handler kills the process is retried every lease.
-
-If your workload needs either, prefer `SqliteStore` for now, or track/file the corresponding
-follow-up.
 
 ## Setup
 

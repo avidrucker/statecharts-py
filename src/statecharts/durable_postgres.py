@@ -40,9 +40,11 @@ crashes mid-delivery leaves an in-flight row whose **lease** expires
   ``dead_letters``. Retries are spaced by the lease, without SQLite's backoff. A worker that dies
   during a delivery doesn't count as a failed attempt, since nothing is left to record it.
 * The #26 per-session **retry-gate** (``session_gates`` / ``gate_session`` / ``clear_gate``).
-  Its multi-worker analogue is a per-session advisory lock (or claim-by-``session_id``), also a
-  separate follow-up (RQ4). Absent it, two workers may process one session's events
-  concurrently, so **per-session ordering is not guaranteed** across workers.
+  The claim does its job across workers (#35): one event per session is in flight at a time, and
+  the next one is deliverable only when that row is gone. So a session's events are delivered in
+  order and one by one, while other sessions run in parallel. A failing event holds up its own
+  session until it succeeds or is dead-lettered. The exception is a worker that outlives its
+  lease: another worker then delivers the same event next to it, so size the lease generously.
 
 Driver: `psycopg` v3, an optional dependency (``pip install -e '.[postgres]'``). The default
 install stays zero-dependency; importing this module without psycopg raises a clear error.
@@ -107,7 +109,7 @@ _PG_DDL = (
     """,
     "CREATE INDEX IF NOT EXISTS timers_due_ready ON timers(due, id) WHERE status='ready'",
     "CREATE INDEX IF NOT EXISTS timers_inflight ON timers(claimed_at) WHERE status='in_flight'",
-    "CREATE INDEX IF NOT EXISTS timers_session ON timers(session_id)",
+    "CREATE INDEX IF NOT EXISTS timers_session_due ON timers(session_id, due, id)",
     """
     CREATE TABLE IF NOT EXISTS dead_letters (
         id         BIGSERIAL PRIMARY KEY,
@@ -121,19 +123,33 @@ _PG_DDL = (
     """,
 )
 
-# One statement: pick the oldest deliverable timer (a fresh 'ready' row, or an 'in_flight' row
-# whose lease has expired) under FOR UPDATE SKIP LOCKED so N workers take disjoint rows without
-# blocking on a shared head, and mark it in-flight with a fresh lease. RETURNING hands the row
-# back. Runs as its own (autocommit) transaction — the lock is held only for this statement.
+# Two claims at the same moment can't see each other, so the database enforces that a session has
+# one event in flight (#35). Stores from before may have more: those become ready again first.
+_PG_ONE_PER_SESSION = (
+    """
+    UPDATE timers t SET status='ready', claimed_at=NULL WHERE status='in_flight' AND EXISTS (
+        SELECT 1 FROM timers e WHERE e.session_id=t.session_id AND e.status='in_flight'
+        AND (e.due, e.id) < (t.due, t.id))
+    """,
+    "CREATE UNIQUE INDEX timers_one_per_session ON timers(session_id) WHERE status='in_flight'",
+)
+
+# One statement: pick a row whose lease has expired, else the oldest 'ready' one that is the first
+# of its session while none of that session is in flight. FOR UPDATE SKIP LOCKED lets N workers
+# take disjoint rows without blocking on a shared head. Mark it in-flight with a fresh lease;
+# RETURNING hands it back. Runs as its own (autocommit) transaction — the lock is held only for
+# this statement. Two subqueries, because a single one with OR would read the whole table.
 _CLAIM_SQL = """
 UPDATE timers SET status='in_flight', claimed_at=%(now)s
-WHERE id = (
-    SELECT id FROM timers
-    WHERE due <= %(now)s
-      AND (status='ready' OR (status='in_flight' AND claimed_at <= %(now)s - %(lease)s))
-    ORDER BY due, id
-    FOR UPDATE SKIP LOCKED
-    LIMIT 1
+WHERE id = COALESCE(
+    (SELECT id FROM timers
+     WHERE status='in_flight' AND claimed_at <= %(now)s - %(lease)s AND due <= %(now)s
+     ORDER BY due, id FOR UPDATE SKIP LOCKED LIMIT 1),
+    (SELECT id FROM timers t
+     WHERE status='ready' AND due <= %(now)s
+       AND NOT EXISTS (SELECT 1 FROM timers e WHERE e.session_id = t.session_id AND e.status='in_flight')
+       AND id = (SELECT e.id FROM timers e WHERE e.session_id = t.session_id ORDER BY e.due, e.id LIMIT 1)
+     ORDER BY due, id FOR UPDATE SKIP LOCKED LIMIT 1)
 )
 RETURNING id, session_id, due, event, attempts, claimed_at
 """
@@ -165,6 +181,12 @@ class PostgresStore:
                 self.conn.execute(f'SET search_path TO "{schema}"')
             for stmt in _PG_DDL:
                 self.conn.execute(stmt)
+            if self.conn.execute("SELECT to_regclass('timers_one_per_session') AS i").fetchone()["i"] is None:
+                with self.conn.transaction():
+                    self.conn.execute("LOCK TABLE timers IN SHARE ROW EXCLUSIVE MODE")
+                    if self.conn.execute("SELECT to_regclass('timers_one_per_session') AS i").fetchone()["i"] is None:
+                        for stmt in _PG_ONE_PER_SESSION:
+                            self.conn.execute(stmt)
         except psycopg.Error as exc:
             raise StoreError(str(exc)) from exc
         self.schema = schema
@@ -233,24 +255,34 @@ class PostgresStore:
     def next_due(self) -> Optional[float]:
         """The earliest ``due`` among **ready** timers, or ``None`` if none are ready.
 
-        In-flight (leased) rows are excluded: they are being processed, and a poller waking on
-        ``next_due()`` wants the next *fresh* delivery time. A crashed worker's row reappears
+        In-flight (leased) rows are excluded, and so are the rows that wait behind one of their
+        session: a poller waking on ``next_due()`` wants the next *fresh* delivery time. A crashed worker's row reappears
         only after its lease expires — reclaiming it is the worker loop's job
         (:meth:`PostgresRuntime.tick`), not this scheduling hint's."""
-        row = self._query_one("SELECT MIN(due) AS d FROM timers WHERE status='ready'")
+        row = self._query_one(
+            "SELECT MIN(due) AS d FROM timers t WHERE status='ready' AND NOT EXISTS (SELECT 1 FROM "
+            "timers e WHERE e.session_id=t.session_id AND e.status='in_flight')"
+        )
         return row["d"] if row and row["d"] is not None else None
 
     def claim(self, now: float, lease: Optional[float] = None) -> Optional[dict]:
         """Lease the single oldest deliverable timer, or ``None`` if none is available.
 
-        Deliverable = a ``ready`` row with ``due <= now``, **or** an ``in_flight`` row whose
+        Deliverable = a ``ready`` row with ``due <= now`` that is the first of its session while no
+        other event of that session is in flight, **or** an ``in_flight`` row whose
         lease has expired (``claimed_at <= now - lease`` — a crashed/slow worker's row). The row
         is marked ``in_flight`` with ``claimed_at = now`` and returned. ``FOR UPDATE SKIP LOCKED``
         lets concurrent workers take **disjoint** rows without blocking on a shared queue head.
         The caller processes the event and calls :meth:`delete_timer` on success; if it crashes,
         the lease expires and another worker re-claims (at-least-once)."""
         lease = self.DEFAULT_LEASE_S if lease is None else lease
-        return self._query_one(_CLAIM_SQL, {"now": now, "lease": lease})
+        while True:
+            try:
+                return self.conn.execute(_CLAIM_SQL, {"now": now, "lease": lease}).fetchone()
+            except psycopg.errors.UniqueViolation:
+                continue  # another worker just claimed an event of that session; now it's visible
+            except psycopg.Error as exc:
+                raise StoreError(str(exc)) from exc
 
     def delete_timer(self, timer_id: int) -> None:
         self._exec("DELETE FROM timers WHERE id=%s", (timer_id,))
@@ -294,8 +326,8 @@ class PostgresRuntime(DurableRuntime):
     (:meth:`~DurableRuntime.start` / :meth:`~DurableRuntime.enqueue` / :meth:`~DurableRuntime.load`
     / ``_deliver`` — all of which use only ported store methods) and replaces
     :meth:`~DurableRuntime.tick` with a lease **claim** loop. A failed delivery leaves its row
-    in-flight to be re-claimed after the lease, up to ``DEAD_LETTER_CAP`` attempts. There is no
-    per-session gate here (see the module docstring).
+    in-flight to be re-claimed after the lease, up to ``DEAD_LETTER_CAP`` attempts. A
+    session's later events wait meanwhile (see the module docstring).
     """
 
     def tick(self, now: Optional[float] = None, max_steps: int = 10_000,
