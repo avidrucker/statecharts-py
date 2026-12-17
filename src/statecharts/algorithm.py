@@ -84,6 +84,11 @@ class _Run:
             self.dm_initialized = set(wm.dm_initialized)
             # Copies, because stepping a child replaces its memory, and `wm` must not change.
             self.invocations = {k: replace(v) for k, v in wm.invocations.items()}
+            for k, v in self.invocations.items():
+                if v.env is None:  # loaded from storage
+                    from .invocations import revive
+
+                    self.invocations[k] = revive(self, v)
         self.internal_queue: deque = deque()
         # Invocation bookkeeping for one macrostep: states entered (and not left again),
         # whose <invoke>s are still to be started, and ids whose state was exited.
@@ -263,8 +268,8 @@ def _update_invocations(run: _Run) -> None:
     to_invoke = run.chart.in_document_order(run.states_to_invoke)
     run.states_to_invoke.clear()
     for sid in to_invoke:
-        for inv in run.chart.node(sid).invokes:
-            invc = start_invocation(run, sid, inv)
+        for index, inv in enumerate(run.chart.node(sid).invokes):
+            invc = start_invocation(run, sid, index, inv)
             if invc is not None:
                 run.invocations[invc.invokeid] = invc
 
