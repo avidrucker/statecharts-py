@@ -25,7 +25,10 @@ from statecharts import (
     Assign,
     Send,
     data_model,
+    initial,
 )
+from statecharts import ops
+from statecharts.elements import If, Raise
 
 
 def _boom(env, data):
@@ -212,3 +215,159 @@ def test_ioprocessors_system_variable_populated():
     entry = io["http://www.w3.org/TR/scxml/#SCXMLEventProcessor"]
     # location tracks the session id (default session id is "")
     assert entry["location"] == ""
+
+
+# ---------------------------------------------------------------------------
+# Content of transitions taken together runs in document order (W3C 3.13)
+# ---------------------------------------------------------------------------
+
+
+def _content_order(*p_children):
+    """Send `e` to a parallel `p` and return the order in which content ran."""
+    log = []
+    children = [c(log) if callable(c) else c for c in p_children]
+    s = Session(statechart({}, parallel({"id": "p"}, *children)))
+    s.send("e")
+    return log
+
+
+def _leaf(sid, tag=None):
+    """A region; with a `tag`, it handles `e` itself."""
+    return lambda log: state({"id": sid}, *([handle("e", _recorder(log, tag))] if tag else []))
+
+
+def _ancestor(log):
+    return handle("e", _recorder(log, "ancestor"))
+
+
+def test_transition_content_runs_in_document_order_not_selection_order():
+    """Region r1 selects its own transition first and r2 then selects the one on the
+    ancestor, but the ancestor's comes first in the document."""
+    assert _content_order(_ancestor, _leaf("r1", "r1"), _leaf("r2")) == ["ancestor", "r1"]
+
+
+def test_document_order_counts_a_transition_where_it_is_written():
+    """A transition written after a child state comes after that child's transitions."""
+    assert _content_order(_leaf("r1", "r1"), _ancestor, _leaf("r2")) == ["r1", "ancestor"]
+    assert _content_order(_leaf("r1"), _ancestor, _leaf("r2", "r2")) == ["ancestor", "r2"]
+    assert _content_order(_leaf("r1"), _leaf("r2", "r2"), _ancestor) == ["r2", "ancestor"]
+
+
+def test_document_order_is_kept_by_the_scxml_loader():
+    from statecharts.ecma import EcmaExecutionModel
+    from statecharts.scxml import load_string
+
+    def record(tag):
+        return f"""<transition event="e"><assign location="T" expr="T + '{tag} '"/></transition>"""
+
+    root, _ = load_string(
+        "<scxml><datamodel><data id='T' expr=\"''\"/></datamodel><parallel id='p'>"
+        f"<state id='r1'/><state id='r2'>{record('r2')}</state>{record('p')}</parallel></scxml>")
+    s = Session(root, execution_model=EcmaExecutionModel())
+    s.send("e")
+    assert s.data["T"] == "r2 p "
+
+
+# ---------------------------------------------------------------------------
+# A failing condition counts as false (W3C 5.9.1), in <if> as in a transition
+# ---------------------------------------------------------------------------
+
+
+def _run_if(*branches):
+    log = []
+    chart = statechart({},
+        state({"id": "a"},
+            on_entry(If(tuple((cond, (_note(log, tag),)) for cond, tag in branches)),
+                     _note(log, "after")),
+            handle("error.execution", _recorder(log, "error"))))
+    Session(chart)
+    return log
+
+
+def test_failing_if_condition_counts_as_false_and_does_not_abort_the_block():
+    yes = lambda env, data: True  # noqa: E731
+    assert _run_if((_boom, "then"), (None, "else")) == ["else", "after", "error"]
+    assert _run_if((_boom, "then"), (yes, "elseif"), (None, "else")) == ["elseif", "after", "error"]
+    assert _run_if((_boom, "then")) == ["after", "error"]
+
+
+def test_error_inside_an_if_branch_still_aborts_the_block():
+    log = []
+    Session(statechart({},
+        state({"id": "a"},
+            on_entry(If(((None, (Script(_boom), _note(log, "rest of branch"))),)), _note(log, "after")),
+            handle("error.execution", _recorder(log, "error")))))
+    assert log == ["error"]
+
+
+# ---------------------------------------------------------------------------
+# What the order of simultaneous transition content can and cannot change
+# ---------------------------------------------------------------------------
+
+
+def _reached(ancestor, region, ancestor_first, *exits):
+    """The state reached when an ancestor and a region both act on `e`. The ancestor's
+    transition is written first or last."""
+    on_ancestor = transition({"event": "e"}, ancestor)
+    r1 = state({"id": "r1"}, transition({"event": "e"}, region))
+    parts = [on_ancestor, r1] if ancestor_first else [r1, on_ancestor]
+    s = Session(statechart({}, data_model({"x": 3}),
+        parallel({"id": "p"}, *parts, state({"id": "r2"}), *exits),
+        state({"id": "A"}), state({"id": "B"})))
+    s.send("e")
+    return s.configuration
+
+
+def _write(f):
+    return Script(lambda env, data: [ops.assign("x", f(data["x"]))])
+
+
+def test_order_of_content_can_decide_which_state_is_reached():
+    by_event = [_reached(Raise("from-ancestor"), Raise("from-region"), first,
+                         on("from-ancestor", "A"), on("from-region", "B"))
+                for first in (True, False)]
+    assert by_event == [{"A"}, {"B"}]
+    # 3 * 2 + 1 = 7, (3 + 1) * 2 = 8
+    by_data = [_reached(_write(lambda x: x * 2), _write(lambda x: x + 1), first,
+                        transition({"cond": lambda env, data: data["x"] == 7, "target": "A"}),
+                        transition({"cond": lambda env, data: data["x"] == 8, "target": "B"}))
+               for first in (True, False)]
+    assert by_data == [{"A"}, {"B"}]
+
+
+def test_order_of_content_does_not_change_the_step_itself():
+    """The step that runs the content lands in the same states for every order. Only
+    later steps can differ, through data and events. Covers all 24 orders of 4 contents."""
+    from itertools import permutations
+
+    writes = {"p": lambda x: x * 2, "a": lambda x: x + 1, "b": lambda x: x * 3, "c": lambda x: x - 5}
+    configurations, results = set(), set()
+    for order in permutations(writes):
+        # Nothing reacts to x, so the macrostep is this one step.
+        parts = [
+            transition({"event": "e"}, _write(writes["p"])) if name == "p" else
+            state({"id": name},
+                state({"id": f"{name}1"},
+                    transition({"event": "e", "target": f"{name}2"}, _write(writes[name]))),
+                state({"id": f"{name}2"}))
+            for name in order]
+        s = Session(statechart({}, data_model({"x": 3}),
+            parallel({"id": "root"}, *parts, state({"id": "idle"}))))
+        s.send("e")
+        configurations.add(s.configuration)
+        results.add(s.data["x"])
+    assert configurations == {frozenset({"root", "idle", "a", "a2", "b", "b2", "c", "c2"})}
+    assert len(results) > 1, "the contents commute, so this test would prove nothing"
+
+
+def test_content_of_the_charts_own_initial_transition_runs():
+    """As for a compound state: the content runs once, before the target is entered."""
+    log = []
+    s = Session(statechart({},
+        initial("b", _note(log, "initial")),
+        state({"id": "a"}),
+        state({"id": "b"}, on_entry(_note(log, "enter b")), on("again", "b"))))
+    assert s.in_state("b")
+    assert log == ["initial", "enter b"]
+    s.send("again")
+    assert log == ["initial", "enter b", "enter b"]

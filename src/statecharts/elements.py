@@ -193,6 +193,9 @@ class StateNode:
     kind: str = STATE
     children: Tuple["StateNode", ...] = ()
     transitions: Tuple[Transition, ...] = ()
+    # For each transition, how many of `children` are written before it. Needed for
+    # document order across states; a missing entry means "before all children".
+    transition_slots: Tuple[int, ...] = ()
     on_entry: Tuple[OnEntry, ...] = ()
     on_exit: Tuple[OnExit, ...] = ()
     datamodel: Optional[DataModel] = None

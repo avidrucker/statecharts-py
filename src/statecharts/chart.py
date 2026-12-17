@@ -79,6 +79,7 @@ def initial(target, *content) -> _Initial:
 def _partition(children) -> dict:
     sub: List[StateNode] = []
     trans: List[Transition] = []
+    slots: List[int] = []
     entries: List[OnEntry] = []
     exits: List[OnExit] = []
     invokes: List[Invoke] = []
@@ -89,6 +90,7 @@ def _partition(children) -> dict:
             sub.append(c)
         elif isinstance(c, Transition):
             trans.append(c)
+            slots.append(len(sub))
         elif isinstance(c, OnEntry):
             entries.append(c)
         elif isinstance(c, OnExit):
@@ -104,6 +106,7 @@ def _partition(children) -> dict:
     return {
         "sub": tuple(sub),
         "trans": tuple(trans),
+        "slots": tuple(slots),
         "entries": tuple(entries),
         "exits": tuple(exits),
         "invokes": tuple(invokes),
@@ -131,6 +134,7 @@ def state(opts: Optional[dict] = None, *children) -> StateNode:
         kind=STATE,
         children=part["sub"],
         transitions=part["trans"],
+        transition_slots=part["slots"],
         on_entry=part["entries"],
         on_exit=part["exits"],
         datamodel=part["dm"],
@@ -148,6 +152,7 @@ def parallel(opts: Optional[dict] = None, *children) -> StateNode:
         kind=PARALLEL,
         children=part["sub"],
         transitions=part["trans"],
+        transition_slots=part["slots"],
         on_entry=part["entries"],
         on_exit=part["exits"],
         datamodel=part["dm"],
@@ -211,6 +216,7 @@ def statechart(opts: Optional[dict] = None, *children) -> StateNode:
         kind=SCXML,
         children=part["sub"],
         transitions=part["trans"],
+        transition_slots=part["slots"],
         datamodel=part["dm"],
         initial=init_targets,
         initial_content=init_content,
@@ -229,6 +235,8 @@ class Chart:
         self.by_id: Dict[str, StateNode] = {}
         self.parent: Dict[str, Optional[str]] = {}
         self.doc_order: Dict[str, int] = {}
+        # state id -> position of each of its transitions, on the same scale as doc_order
+        self.transition_order: Dict[str, Tuple[int, ...]] = {}
         self._order = 0
         self.root = self._index(root, None, ["s"])
         # resolve default initial targets now that ids exist (updates by_id)
@@ -269,18 +277,31 @@ class Chart:
         if nid in self.by_id:
             raise ValueError(f"Duplicate state id: {nid!r}")
         # Assign document order in PRE-ORDER (parent before its children), matching
-        # SCXML's "document order". Recurse into children afterward.
-        order = self._order
-        self._order += 1
+        # SCXML's "document order". Recurse into children afterward. Transitions are
+        # numbered on the same scale, at the place among the children where they are written.
+        order = self._next_position()
         new_children = []
-        for i, child in enumerate(node.children):
-            child_path = path + [child.id or f"{child.kind}{i}"]
-            new_children.append(self._index(child, nid, child_path))
+        slots = list(node.transition_slots)
+        slots += [0] * (len(node.transitions) - len(slots))
+        positions = [0] * len(slots)
+        for i in range(len(node.children) + 1):
+            for k, slot in enumerate(slots):
+                if slot == i:
+                    positions[k] = self._next_position()
+            if i < len(node.children):
+                child = node.children[i]
+                child_path = path + [child.id or f"{child.kind}{i}"]
+                new_children.append(self._index(child, nid, child_path))
         node = dataclasses.replace(node, id=nid, children=tuple(new_children))
         self.by_id[nid] = node
         self.parent[nid] = parent_id
         self.doc_order[nid] = order
+        self.transition_order[nid] = tuple(positions)
         return node
+
+    def _next_position(self) -> int:
+        self._order += 1
+        return self._order - 1
 
     def _resolve_defaults(self, node: StateNode) -> None:
         # Re-point by_id entries to the (possibly) updated nodes after default fill.
@@ -342,6 +363,12 @@ class Chart:
 
     def in_document_order(self, ids) -> List[str]:
         return sorted(ids, key=lambda s: self.doc_order[s])
+
+    def transition_position(self, sid: str, t: Transition) -> int:
+        """Where transition ``t`` of state ``sid`` stands in document order."""
+        # By identity: equal transitions can be written in several places.
+        index = next(i for i, x in enumerate(self.node(sid).transitions) if x is t)
+        return self.transition_order[sid][index]
 
     def in_exit_order(self, ids) -> List[str]:
         return sorted(ids, key=lambda s: self.doc_order[s], reverse=True)
