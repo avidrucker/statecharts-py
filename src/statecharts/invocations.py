@@ -12,6 +12,7 @@ it does not spawn threads. Child sessions live in the parent's working memory.
 from __future__ import annotations
 
 import os
+import uuid
 from dataclasses import dataclass, replace
 from typing import Any, Optional
 
@@ -36,21 +37,13 @@ class Invocation:
     invokeid: str
     token: str  # unlike invokeid, never used again for another child
     state_id: str
-    env: Environment
+    index: int  # which of the state's invokes this is
+    src: Optional[str]  # what the source evaluated to, if the chart is not inline
+    env: Optional[Environment]  # None after loading, until the next step makes it again
     wm: Any  # child WorkingMemory
     autoforward: bool = False
     finalize: tuple = ()
     done: bool = False
-
-
-def _counter():
-    n = 0
-    while True:
-        n += 1
-        yield n
-
-
-_ids = _counter()
 
 
 class _ChildQueue:
@@ -100,7 +93,35 @@ def _resolve_child_chart(run, inv: Invoke, src):
     return make_chart(root)
 
 
-def start_invocation(run, state_id: str, inv: Invoke) -> Optional[Invocation]:
+def _child_env(parent: Environment, chart, invokeid: str, token: str) -> Environment:
+    env = make_env(
+        chart,
+        data_model=parent.data_model,
+        execution_model=parent.execution_model,
+        event_queue=_ChildQueue(parent.event_queue, token),
+    )
+    env.extra.update(parent.extra)
+    env.extra["_parent_queue"] = parent.event_queue
+    env.extra["_invokeid"] = invokeid
+    env.extra["_sessionid"] = invokeid
+    return env
+
+
+def revive(run, invc: Invocation) -> Invocation:
+    """Make the environment of a child whose session was loaded from storage. Charts are not stored:
+    this one is found where it was found at the start, in the parent's chart or in its file."""
+    try:
+        inv = run.chart.node(invc.state_id).invokes[invc.index]
+        chart = _resolve_child_chart(run, inv, invc.src)
+    except (KeyError, IndexError):
+        chart = None
+    if chart is None:
+        raise ValueError(f"the chart no longer has the invoke that started {invc.invokeid!r}")
+    return replace(invc, env=_child_env(run.env, chart, invc.invokeid, invc.token),
+                   autoforward=inv.autoforward, finalize=inv.finalize)
+
+
+def start_invocation(run, state_id: str, index: int, inv: Invoke) -> Optional[Invocation]:
     """Start one invoke. Returns the live Invocation, or None if it finished
     immediately (its done.invoke / #_parent events are already routed)."""
     from .algorithm import _raise_error, initialize  # local import to avoid a cycle
@@ -125,7 +146,7 @@ def start_invocation(run, state_id: str, inv: Invoke) -> Optional[Invocation]:
 
     invokeid = inv.id
     if invokeid is None:
-        invokeid = f"{state_id}.{next(_ids)}"
+        invokeid = f"{state_id}.{uuid.uuid4().hex}"
     if inv.id_location is not None:
         run.assign(inv.id_location, invokeid)
 
@@ -138,22 +159,13 @@ def start_invocation(run, state_id: str, inv: Invoke) -> Optional[Invocation]:
         _raise_error(run)
         return None
 
-    parent_queue = run.env.event_queue
-    token = f"{invokeid}#{next(_ids)}"
-    child_env = make_env(
-        child_chart,
-        data_model=run.env.data_model,
-        execution_model=run.env.execution_model,
-        event_queue=_ChildQueue(parent_queue, token),
-    )
-    child_env.extra.update(run.env.extra)
-    child_env.extra["_parent_queue"] = parent_queue
-    child_env.extra["_invokeid"] = invokeid
-    child_env.extra["_sessionid"] = invokeid
+    token = f"{invokeid}#{uuid.uuid4().hex}"  # unique in every process that may load the session
+    child_env = _child_env(run.env, child_chart, invokeid, token)
     child_env.extra["_seed_data"] = seed
 
     child_wm = initialize(child_env)
-    invc = Invocation(invokeid, token, state_id, child_env, child_wm, inv.autoforward, inv.finalize)
+    invc = Invocation(invokeid, token, state_id, index, None if inv.content_chart is not None else src,
+                      child_env, child_wm, inv.autoforward, inv.finalize)
     _report_if_done(run, invc)
     # Always return the invocation (even if finished) so it is recorded against its
     # state and not restarted on the next macrostep; it is dropped when the state exits.
