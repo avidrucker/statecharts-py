@@ -17,7 +17,7 @@ their **delivery guarantee** — so pick with that in mind.
 | **Delivery** | **exactly-once** for working memory | **at-least-once** (lease / visibility-timeout) |
 | **Concurrency** | safe multi-*process* on one host (WAL + `BEGIN IMMEDIATE`) | N workers pull disjoint work via `FOR UPDATE SKIP LOCKED` |
 | **Failure model** | crash mid-delivery → rolled back → redelivered, applied **once** | crash / expired lease → **redelivered** (may apply more than once) |
-| **Poison handling** | dead-letter after a cap + per-session retry gate | none yet (retries on the lease interval — see [Known limitations](#known-limitations)) |
+| **Poison handling** | dead-letter after a cap + per-session retry gate | dead-letter after a cap; retries on the lease interval |
 | **Runtime** | `DurableRuntime` | `PostgresRuntime` |
 
 **Rule of thumb:** if everything runs in one process (or several processes on one host),
@@ -108,9 +108,9 @@ in the [design doc](../design/postgres-durability.md) (RQ4):
   concurrently, so a later event can overtake an earlier one. If you need a session's events
   serialized, that requires a per-session advisory lock (or claim-by-`session_id`) — not yet
   built.
-- **No dead-letter cap.** A permanently-failing (poison) event is left in-flight and retried on
-  every lease interval, indefinitely — there is no equivalent of SQLite's dead-letter table and
-  per-session retry gate yet.
+- **A worker that dies doesn't count as a failed attempt.** An event whose handler raises moves to
+  `dead_letters` after 5 attempts (`PostgresRuntime.DEAD_LETTER_CAP`); read them with
+  `PostgresStore.dead_letters()`. An event whose handler kills the process is retried every lease.
 
 If your workload needs either, prefer `SqliteStore` for now, or track/file the corresponding
 follow-up.
