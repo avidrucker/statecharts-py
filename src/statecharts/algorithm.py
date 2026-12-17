@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import re
+import uuid
 from collections import deque
 from dataclasses import replace
 from typing import Iterable, List, NamedTuple, Optional, Set
@@ -698,7 +699,8 @@ def _resolve(run: _Run, spec):
     if spec is None:
         return {}
     if callable(spec):
-        return run.env.execution_model.run(run.env, run.data_view(), spec) or {}
+        value = run.env.execution_model.run(run.env, run.data_view(), spec)
+        return {} if value is None else value
     return spec
 
 
@@ -726,7 +728,7 @@ def _eval_donedata(run: _Run, node: StateNode):
     if node.donedata is None:
         return None  # no <donedata> => done event has undefined data
     try:
-        return run.env.execution_model.run(run.env, run.data_view(), node.donedata) or None
+        return run.env.execution_model.run(run.env, run.data_view(), node.donedata)
     except Exception:  # noqa: BLE001
         _raise_error(run)
         return None
@@ -814,7 +816,8 @@ def _exec_one(run: _Run, item) -> None:
         data = _send_data(run, item)
         sendid = item.id
         if sendid is None and item.id_location is not None:
-            sendid = f"sendid-{id(item)}"
+            # Unique for every send, also after a stored session is loaded by another process.
+            sendid = f"sendid-{uuid.uuid4().hex}"
             run.assign(item.id_location, sendid)
         delay = item.delay
         if item.delay_expr is not None:
