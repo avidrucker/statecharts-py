@@ -22,6 +22,7 @@ redelivery, lease-expiry re-claim, and the idempotency contract those imply.
 import json
 import os
 import threading
+import time
 import uuid
 
 try:  # optional: pytest gives a real skip; run_tests.py runs without it
@@ -379,6 +380,19 @@ def test_pg_at_least_once_can_duplicate_side_effects():
         rt._deliver("s", _decode(row2))                 # side effect runs a SECOND time
         store.delete_timer(row2["id"])
         assert sink == [1, 1]                           # at-least-once duplicated the side effect
+    finally:
+        store.close()
+        _drop(schema)
+
+
+def test_default_clock_is_the_wall_clock():
+    """Other machines read the due times, and they must outlast a reboot."""
+    if not _PG_OK:
+        return _skip("no postgres")
+    schema = _new_schema()
+    store = PostgresStore(DSN, schema=schema)
+    try:
+        assert abs(store.clock.now() - time.time()) < 5
     finally:
         store.close()
         _drop(schema)

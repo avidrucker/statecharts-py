@@ -93,7 +93,7 @@ from .algorithm import initialize, process_event
 from .chart import Chart, make_chart
 from .elements import StateNode
 from .environment import make_env
-from .event_queue import Clock
+from .event_queue import Clock, WallClock
 from .events import Event, coerce_event
 from .working_memory import WorkingMemory
 
@@ -271,7 +271,7 @@ class SqliteStore:
                 if "attempts" not in cols:
                     raise  # a real failure, not the concurrent-migration race
         self.conn.commit()
-        self.clock = clock or Clock()
+        self.clock = clock or WallClock()
         self._depth = 0  # >0 while inside atomic(): per-call commits are deferred
         self._sp = 0     # savepoint nesting counter (unique names)
 

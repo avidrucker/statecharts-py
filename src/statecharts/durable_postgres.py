@@ -71,7 +71,7 @@ from .durable import (
     wm_from_jsonable,
     wm_to_jsonable,
 )
-from .event_queue import Clock
+from .event_queue import Clock, WallClock
 from .events import Event
 from .working_memory import WorkingMemory
 
@@ -157,7 +157,7 @@ class PostgresStore:
         except psycopg.Error as exc:
             raise StoreError(str(exc)) from exc
         self.schema = schema
-        self.clock = clock or Clock()
+        self.clock = clock or WallClock()
 
     def close(self) -> None:
         self.conn.close()

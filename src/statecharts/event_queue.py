@@ -14,10 +14,18 @@ from .events import Event
 
 
 class Clock:
-    """Real wall-clock time in seconds."""
+    """Real elapsed time in seconds. Changes to the system time don't affect it, but it starts
+    over when the machine reboots, so use :class:`WallClock` for times that are stored."""
 
     def now(self) -> float:
         return time.monotonic()
+
+
+class WallClock(Clock):
+    """Seconds since the Unix epoch: means the same after a reboot and on another machine."""
+
+    def now(self) -> float:
+        return time.time()
 
 
 class ManualClock:

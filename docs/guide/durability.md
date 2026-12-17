@@ -127,3 +127,9 @@ Point the store at your server via a DSN (the tests read `DATABASE_URL`, default
 `postgres://postgres:postgres@localhost:5432/statecharts_dev`). The Postgres-backed tests
 **skip cleanly** when psycopg isn't installed or no server answers, so the zero-dependency suite
 (`python3 run_tests.py`) and CI stay green without Postgres.
+
+## Clocks
+
+Stores keep due times as wall-clock time (`WallClock`), so a timer survives a reboot and means the same
+on every machine. Set the system clocks with NTP. Databases written before this change hold times since boot:
+their pending timers are all in the past on the new scale, and **fire at once after the upgrade**.

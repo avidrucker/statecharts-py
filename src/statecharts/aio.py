@@ -86,6 +86,7 @@ class AsyncSession:
                     ev = await asyncio.wait_for(self._external.get(), timeout)
                 except asyncio.TimeoutError:
                     continue  # a delayed send came due; loop to drain it
+                self._drain_due()  # what became due meanwhile comes first
                 self.wm = process_event(self.env, self.wm, ev)
         finally:
             self._stopped.set()

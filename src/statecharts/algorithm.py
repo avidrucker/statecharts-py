@@ -911,7 +911,7 @@ def _parse_delay(spec) -> int:
         return int(spec)
     s = str(spec).strip()
     if s.endswith("ms"):
-        return int(float(s[:-2]))
+        return round(float(s[:-2]))
     if s.endswith("s"):
-        return int(float(s[:-1]) * 1000)
+        return round(float(s[:-1]) * 1000)
     return int(float(s))
