@@ -78,6 +78,11 @@ class _Run:
             self.dm_initialized = set(wm.dm_initialized)
             self.invocations = dict(wm.invocations)
         self.internal_queue: deque = deque()
+        # Invocation bookkeeping for one macrostep: states entered (and not left again),
+        # whose <invoke>s are still to be started, and ids whose state was exited.
+        self.states_to_invoke: Set[str] = set()
+        self.exited_invocations: Set[str] = set()
+        self.settle_iterations = 0
         self._event: Optional[Event] = None
 
     def data_view(self) -> dict:
@@ -142,10 +147,7 @@ def initialize(env: Environment, initial: Optional[dict] = None) -> WorkingMemor
             run.datamodel[loc] = val
     initial_t = Transition(target=root.initial, content=root.initial_content)
     _enter_states(run, [ET(root.id, initial_t)])
-    _settle(run)
-    if not run.running:
-        _exit_interpreter(run)
-    _update_invocations(run)
+    _macrostep(run)
     return run.to_wm()
 
 
@@ -159,6 +161,17 @@ def _exit_interpreter(run: _Run) -> None:
         node = run.chart.node(sid)
         for blk in node.on_exit:
             _run_block(run, blk.content)
+
+
+def final_donedata(env: Environment, wm: WorkingMemory):
+    """The ``<donedata>`` of the top-level final state that a finished session reached.
+    The onexit handlers have run by then, as in SCXML's exitInterpreter."""
+    run = _Run(env, wm)
+    root = run.chart.root.id
+    for sid in run.configuration:
+        if run.chart.is_final(sid) and run.chart.parent_id(sid) == root:
+            return _eval_donedata(run, run.chart.node(sid))
+    return None
 
 
 def process_event(env: Environment, wm: WorkingMemory, event) -> WorkingMemory:
@@ -182,30 +195,29 @@ def process_event(env: Environment, wm: WorkingMemory, event) -> WorkingMemory:
     enabled = _select_transitions(run, ev)
     if enabled:
         _microstep(run, enabled)
-    _settle(run)
-    if not run.running:
-        _exit_interpreter(run)
-    _update_invocations(run)
+    _macrostep(run)
     return run.to_wm()
 
 
 def _update_invocations(run: _Run) -> None:
-    """After a macrostep: cancel invocations whose state exited, and start invokes
-    for newly-active states (SCXML defers invocation to after the macrostep)."""
+    """After a macrostep: cancel invocations whose state was exited, and start invokes
+    for the states entered (SCXML defers invocation to after the macrostep).
+
+    This goes by the exits and entries that happened, not by comparing configurations:
+    a state that was exited and re-entered looks unchanged, but its invocation must
+    restart."""
     from .invocations import start_invocation
 
-    c = run.chart
-    for invokeid in list(run.invocations):
-        if run.invocations[invokeid].state_id not in run.configuration:
-            del run.invocations[invokeid]  # state exited => cancel the invocation
-    invoked_states = {invc.state_id for invc in run.invocations.values()}
-    for sid in c.in_document_order(list(run.configuration)):
-        node = c.node(sid)
-        if node.invokes and sid not in invoked_states:
-            for inv in node.invokes:
-                invc = start_invocation(run, sid, inv)
-                if invc is not None:
-                    run.invocations[invc.invokeid] = invc
+    for invokeid in run.exited_invocations:
+        del run.invocations[invokeid]
+    run.exited_invocations.clear()
+    to_invoke = run.chart.in_document_order(run.states_to_invoke)
+    run.states_to_invoke.clear()
+    for sid in to_invoke:
+        for inv in run.chart.node(sid).invokes:
+            invc = start_invocation(run, sid, inv)
+            if invc is not None:
+                run.invocations[invc.invokeid] = invc
 
 
 # ---------------------------------------------------------------------------
@@ -217,12 +229,28 @@ def _update_invocations(run: _Run) -> None:
 MAX_SETTLE_ITERATIONS = 100_000
 
 
+def _macrostep(run: _Run) -> None:
+    """Settle and update invocations, repeating while starting one raised internal
+    events (e.g. error.execution for an invoke that cannot start).
+
+    The internal queue does not outlive the call, so events left in it would be lost."""
+    while True:
+        _settle(run)
+        if not run.running:
+            _exit_interpreter(run)
+            run.states_to_invoke.clear()  # a finished session starts nothing
+        _update_invocations(run)
+        if not run.running or not run.internal_queue:
+            return
+
+
 def _settle(run: _Run) -> None:
     macrostep_done = False
-    iterations = 0
     while run.running and not macrostep_done:
-        iterations += 1
-        if iterations > MAX_SETTLE_ITERATIONS:
+        # Counted per call to initialize/process_event, so that a cycle through
+        # _macrostep is caught as well.
+        run.settle_iterations += 1
+        if run.settle_iterations > MAX_SETTLE_ITERATIONS:
             raise RuntimeError("run-to-completion did not settle (possible infinite loop)")
         enabled = _select_eventless_transitions(run)
         if not enabled:
@@ -488,6 +516,10 @@ def _exit_states(run: _Run, transitions: List[ET]) -> None:
         node = c.node(sid)
         for blk in node.on_exit:
             _run_block(run, blk.content)
+        run.states_to_invoke.discard(sid)
+        run.exited_invocations.update(
+            invokeid for invokeid, invc in run.invocations.items() if invc.state_id == sid
+        )
         run.configuration.discard(sid)
 
 
@@ -567,6 +599,7 @@ def _enter_states(run: _Run, transitions: List[ET]) -> None:
     to_enter, default_entry, default_hist = _compute_entry_set(run, transitions)
     for sid in c.in_document_order(to_enter):
         run.configuration.add(sid)
+        run.states_to_invoke.add(sid)
         node = c.node(sid)
         if node.datamodel and sid not in run.dm_initialized:
             _apply_datamodel(run, node)

@@ -51,15 +51,12 @@ def _counter():
 _ids = _counter()
 
 
-def _resolve_child_chart(run, inv: Invoke):
-    """Resolve the invoke target to a child Chart (from inline content or src)."""
+def _resolve_child_chart(run, inv: Invoke, src):
+    """Resolve the invoke target to a child Chart (from inline content or ``src``)."""
     from .scxml import load_string  # local import to avoid a cycle
 
     if inv.content_chart is not None:
         return make_chart(inv.content_chart)
-    src = inv.src
-    if inv.src_expr is not None:
-        src = run.env.execution_model.run(run.env, run.data_view(), inv.src_expr)
     if not src:
         return None
     if src.startswith("file:"):
@@ -74,13 +71,24 @@ def _resolve_child_chart(run, inv: Invoke):
 def start_invocation(run, state_id: str, inv: Invoke) -> Optional[Invocation]:
     """Start one invoke. Returns the live Invocation, or None if it finished
     immediately (its done.invoke / #_parent events are already routed)."""
-    from .algorithm import initialize  # local import to avoid a cycle
+    from .algorithm import _raise_error, initialize  # local import to avoid a cycle
 
-    invoke_type = inv.type
-    if inv.type_expr is not None:
-        invoke_type = run.env.execution_model.run(run.env, run.data_view(), inv.type_expr)
+    def evaluate(expr):
+        return run.env.execution_model.run(run.env, run.data_view(), expr)
+
+    # Evaluate every argument first: if one fails, nothing is started (W3C 6.4).
+    try:
+        invoke_type = inv.type if inv.type_expr is None else evaluate(inv.type_expr)
+        src = inv.src if inv.src_expr is None else evaluate(inv.src_expr)
+        # Child data from namelist/<param>, assigned over the child's own init. A
+        # namelist must name locations in the *parent* data model.
+        seed = {name: run.datamodel[name] for name in inv.namelist}
+        seed.update((name, evaluate(expr)) for name, expr in inv.params)
+    except Exception:  # noqa: BLE001  (any argument error -> error.execution)
+        _raise_error(run)
+        return None
     if invoke_type not in _SCXML_TYPES:
-        run.internal_queue.append(Event("error.execution", type="platform"))
+        _raise_error(run)
         return None
 
     invokeid = inv.id
@@ -90,24 +98,13 @@ def start_invocation(run, state_id: str, inv: Invoke) -> Optional[Invocation]:
         run.datamodel[inv.id_location] = invokeid
 
     try:
-        child_chart = _resolve_child_chart(run, inv)
+        child_chart = _resolve_child_chart(run, inv, src)
     except Exception:  # noqa: BLE001 (bad src / parse error)
-        run.internal_queue.append(Event("error.communication", type="platform"))
+        _raise_error(run, "error.communication")
         return None
     if child_chart is None:
-        run.internal_queue.append(Event("error.execution", type="platform"))
+        _raise_error(run)
         return None
-
-    # Seed child data from <param>/namelist (assigned over the child's own init).
-    seed = {}
-    for name in inv.namelist:
-        if name not in run.datamodel:
-            # namelist must name a location in the *parent* data model.
-            run.internal_queue.append(Event("error.execution", type="platform"))
-            return None
-        seed[name] = run.datamodel.get(name)
-    for name, value_expr in inv.params:
-        seed[name] = run.env.execution_model.run(run.env, run.data_view(), value_expr)
 
     parent_queue = run.env.event_queue
     clock = getattr(parent_queue, "clock", None)
@@ -153,9 +150,12 @@ def _drain_child(run, invc: Invocation) -> None:
             if not invc.wm.running:
                 break
     if not invc.wm.running and not invc.done:
+        from .algorithm import final_donedata
+
         invc.done = True
         run.env.event_queue.send(
-            Event(f"done.invoke.{invc.invokeid}", type="external", invokeid=invc.invokeid),
+            Event(f"done.invoke.{invc.invokeid}", final_donedata(invc.env, invc.wm),
+                  type="external", invokeid=invc.invokeid),
         )
 
 
