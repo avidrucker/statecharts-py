@@ -145,7 +145,8 @@ def initialize(env: Environment, initial: Optional[dict] = None) -> WorkingMemor
     for loc, val in env.extra.get("_seed_data", {}).items():
         if loc in run.datamodel:
             run.datamodel[loc] = val
-    initial_t = Transition(target=root.initial, content=root.initial_content)
+    _run_block(run, root.initial_content)
+    initial_t = Transition(target=root.initial)
     _enter_states(run, [ET(root.id, initial_t)])
     _macrostep(run)
     return run.to_wm()
@@ -266,7 +267,15 @@ def _settle(run: _Run) -> None:
 
 def _microstep(run: _Run, transitions: List[ET]) -> None:
     _exit_states(run, transitions)
-    for et in transitions:
+    # `transitions` is in the order in which the active states selected them, but their
+    # content runs in document order (W3C 3.13). The two differ when one region selects
+    # its own transition and another region selects one on their common ancestor.
+    in_order = transitions
+    if len(transitions) > 1:
+        in_order = sorted(
+            transitions, key=lambda et: run.chart.transition_position(et.source, et.transition)
+        )
+    for et in in_order:
         _run_block(run, et.transition.content)
     _enter_states(run, transitions)
 
@@ -277,11 +286,17 @@ def _microstep(run: _Run, transitions: List[ET]) -> None:
 
 
 def _cond_match(run: _Run, t: Transition) -> bool:
-    if t.cond is None:
+    return _condition_holds(run, t.cond)
+
+
+def _condition_holds(run: _Run, cond) -> bool:
+    """Evaluate a ``cond``. One that fails counts as false and queues error.execution
+    (W3C 5.9.1); ``None`` always holds."""
+    if cond is None:
         return True
     try:
-        return bool(run.env.execution_model.run(run.env, run.data_view(), t.cond))
-    except Exception:  # noqa: BLE001  (SCXML: guard error -> false + error.execution)
+        return bool(run.env.execution_model.run(run.env, run.data_view(), cond))
+    except Exception:  # noqa: BLE001
         _raise_error(run)
         return False
 
@@ -734,7 +749,7 @@ def _exec_one(run: _Run, item) -> None:
         _logger.debug("[%s] %s", label, _ev(run, item.expr))
     elif isinstance(item, If):
         for cond, content in item.branches:
-            if cond is None or bool(_ev(run, cond)):
+            if _condition_holds(run, cond):
                 _execute_content(run, content)
                 break
     elif isinstance(item, Foreach):
