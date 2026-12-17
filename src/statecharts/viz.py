@@ -64,6 +64,7 @@ def to_mermaid(chart) -> str:
 
 def _mermaid_state(c: Chart, node: StateNode, lines, indent: int, top=False) -> None:
     pad = "    " * indent
+    node = c.node(node.id)  # the chart's own copy knows the default initial state
     child_states = node.child_states
     if top:
         # initial pointer for the document
@@ -102,6 +103,7 @@ def _mermaid_state(c: Chart, node: StateNode, lines, indent: int, top=False) -> 
 
 def _mermaid_region(c: Chart, node: StateNode, lines, indent: int) -> None:
     inner = "    " * indent
+    node = c.node(node.id)
     if node.child_states:
         if node.initial:
             lines.append(f"{inner}[*] --> {_safe(node.initial[0])}")
