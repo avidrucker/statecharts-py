@@ -3,17 +3,14 @@
 Things we are deliberately **not** doing, with the reasoning, so the decision is recorded
 rather than re-litigated. Companion to [`intended-will-dos.md`](./intended-will-dos.md).
 
-## The 3 remaining W3C conformance failures
+## The 2 remaining W3C conformance failures
 
-Conformance sits at 153/156 runnable (98%). The last three are low-ROI and partly
-spec-undefined; not worth the complexity:
+Conformance sits at 154/156 runnable (98%). The last two are low-ROI; not worth the complexity:
 
 - **test224** — inline `function(){...}` IIFE in an expression. Would require a real JS
   parser/interpreter in `ecma.py`; the evaluator is intentionally a *subset*.
 - **test530** — using inline SCXML as a *data value* (assign an `<scxml>` to a var, then
   `<invoke>` it). Niche; large surface for little gain.
-- **test207** — cancelling a delayed event in *another* live session. The SCXML spec
-  itself notes there's no defined way to refer to an event in another process.
 
 ## Performance optimization
 

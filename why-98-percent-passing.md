@@ -73,11 +73,11 @@ timers of a child session never fired. It passes since they do.
 ## Why leave them — the reasoning
 
 1. **Cost vs. value is lopsided.** Each remaining test needs a disproportionately
-   large feature (a JS interpreter; SCXML-as-data; a multi-session clock) to satisfy a
+   large feature (a JS interpreter; SCXML-as-data) to satisfy a
    corner that real statechart users essentially never touch.
 2. **It's a scope boundary, not a defect.** This library is a faithful port of the
    *state-machine algorithm* plus a *pragmatic expression subset* — not, and not
-   claiming to be, a complete JavaScript engine. Five of the six tests are really
+   claiming to be, a complete JavaScript engine. Four of the five tests are really
    asking "did you reimplement all of JavaScript?", which is a different goal.
 3. **It's reversible by design.** If `<script>` were ever needed, you would *not*
    rewrite the engine — you'd swap a real JS evaluator in behind the `ExecutionModel`
@@ -88,6 +88,5 @@ timers of a child session never fired. It passes since they do.
 
 The cheapest win by far is bundling `test224` with the three `<script>` tests: drop a
 real sandboxed JS evaluator (e.g. `quickjs`/`js2py`) in behind the `ExecutionModel`
-seam and ~4 tests flip at once, no engine changes. `test530` (SCXML-as-data) and
-`test207` (cross-session timing) are higher-effort and lower-value — see
+seam and ~4 tests flip at once, no engine changes. `test530` (SCXML-as-data) is higher-effort and lower-value — see
 [`current-wont-dos.md`](./current-wont-dos.md).
