@@ -59,6 +59,12 @@ class MemoryEventQueue:
         self._pending = [e for e in self._pending if id(e) not in due_ids]
         return [e[2] for e in ready]
 
+    def time_to_next(self) -> Optional[float]:
+        """Seconds until the next event is due, or None if none is waiting."""
+        if not self._pending:
+            return None
+        return max(0.0, min(e[0] for e in self._pending) - self.clock.now())
+
     @property
     def empty(self) -> bool:
         return len(self._pending) == 0

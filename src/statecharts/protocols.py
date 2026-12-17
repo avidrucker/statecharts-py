@@ -41,3 +41,7 @@ class EventQueue(Protocol):
 
     def tick(self, now: float) -> List[Event]:
         """Return (and remove) events whose delay has elapsed by ``now``."""
+
+    # A queue SHOULD also have ``time_to_next() -> Optional[float]``: the seconds until the next event
+    # is due, or None if none is waiting. AsyncSession sleeps that long. It polls a queue without it.
+    # It is left out of the protocol so that existing queues still satisfy ``isinstance``.

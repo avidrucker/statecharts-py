@@ -53,13 +53,12 @@ class AsyncSession:
     async def send(self, event, data: Optional[dict] = None) -> None:
         await self._external.put(coerce_event(event, data))
 
+    #: How often to look at a queue that can't tell when its next event is due.
+    POLL_S = 0.02
+
     def _next_delay(self) -> Optional[float]:
-        eq = self.env.event_queue
-        pending = getattr(eq, "_pending", None)
-        if not pending:
-            return None
-        now = eq.clock.now()
-        return max(0.0, min(e[0] for e in pending) - now)
+        hook = getattr(self.env.event_queue, "time_to_next", None)
+        return self.POLL_S if hook is None else hook()
 
     def _drain_due(self) -> None:
         eq = self.env.event_queue
