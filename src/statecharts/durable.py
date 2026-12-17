@@ -75,9 +75,10 @@ loud. It is preserved in ``dead_letters`` with a per-attempt warning, not lost, 
 operator signal is the WARNING logs plus the queryable ``dead_letters`` table rather than a
 raised exception (SCP-C-012). Inspect parked events with :meth:`SqliteStore.dead_letters`.
 
-Limitation: active child ``<invoke>`` sessions are not persisted (they live only in
-an in-process run); durable sessions are for the persist-between-external-events use
-case, where data is JSON-serializable.
+Running ``<invoke>`` children are stored with their parent, and their timers wait in its queue. Their
+charts are not stored: after loading, a child's chart is taken from the parent's chart, or read from
+its file again. So keep the order of a state's invokes, and the files, while sessions are stored. All
+data must be JSON-serializable.
 """
 from __future__ import annotations
 
@@ -95,6 +96,7 @@ from .elements import StateNode
 from .environment import make_env
 from .event_queue import Clock, WallClock
 from .events import Event, coerce_event
+from .invocations import Invocation
 from .working_memory import WorkingMemory
 
 logger = logging.getLogger(__name__)
@@ -106,9 +108,9 @@ logger = logging.getLogger(__name__)
 
 
 def wm_to_jsonable(wm: WorkingMemory) -> dict:
-    if wm.invocations:
-        raise ValueError("cannot persist a session with active <invoke> children")
     return {
+        # First, so that a child that can't be stored is what the error is about.
+        **({"invocations": [_invocation_to_jsonable(i) for i in wm.invocations.values()]} if wm.invocations else {}),
         "configuration": sorted(wm.configuration),
         "datamodel": wm.datamodel,
         "history_value": {k: sorted(v) for k, v in wm.history_value.items()},
@@ -118,8 +120,24 @@ def wm_to_jsonable(wm: WorkingMemory) -> dict:
     }
 
 
+def _invocation_to_jsonable(i: Invocation) -> dict:
+    """Everything but the chart and the environment, which the next step makes again."""
+    return {
+        "invokeid": i.invokeid, "token": i.token, "state_id": i.state_id, "index": i.index,
+        "src": i.src, "done": i.done, "wm": wm_to_jsonable(i.wm),
+    }
+
+
+def _invocation_from_jsonable(d: dict) -> Invocation:
+    return Invocation(
+        invokeid=d["invokeid"], token=d["token"], state_id=d["state_id"], index=d["index"],
+        src=d["src"], env=None, wm=wm_from_jsonable(d["wm"]), done=d["done"],
+    )
+
+
 def wm_from_jsonable(d: dict) -> WorkingMemory:
     return WorkingMemory(
+        invocations={i["invokeid"]: _invocation_from_jsonable(i) for i in d.get("invocations", ())},
         configuration=frozenset(d["configuration"]),
         datamodel=d["datamodel"],
         history_value={k: frozenset(v) for k, v in d["history_value"].items()},

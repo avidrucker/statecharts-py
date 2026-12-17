@@ -22,9 +22,8 @@ class WorkingMemory:
     # across events — NOT reconstructed from the active configuration, which would re-apply
     # <data> to any state re-entered after being inactive (#38).
     dm_initialized: FrozenSet[str] = frozenset()
-    # Active child invocations (invokeid -> runtime Invocation). NOTE: with live
-    # invocations the working memory holds child sessions and is no longer a plain
-    # serializable value; see invoke.py.
+    # Active child invocations (invokeid -> Invocation). These also hold the child's environment,
+    # which is not stored: ``durable.wm_to_jsonable`` leaves it out and the next step makes it again.
     invocations: dict = field(default_factory=dict)
 
     def replace(self, **kw) -> "WorkingMemory":
