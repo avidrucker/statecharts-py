@@ -19,6 +19,7 @@ jobs:
           --health-cmd pg_isready --health-interval 2s --health-retries 30
     env:
       REQUIRE_POSTGRES: "1"  # fail, rather than skip, if the database is missing
+      REQUIRE_NODE: "1"  # the same for Node, which checks the expression language against JavaScript
     strategy:
       fail-fast: false
       matrix:

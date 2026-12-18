@@ -8,6 +8,8 @@ import os
 import shutil
 import subprocess
 
+import pytest
+
 from statecharts.ecma import EcmaError, EcmaExecutionModel
 
 
@@ -45,7 +47,8 @@ def error(src):
 
 
 def exactly(got, want):
-    return got == want and isinstance(got, bool) == isinstance(want, bool) and isinstance(got, str) == isinstance(want, str)
+    """Equal and of the same type: 3 is not 3.0 or True, because Python code sees the difference."""
+    return got == want and type(got) is type(want)
 
 
 @each("src,want", [("1 + 2 * 3", 7), ("n === 3 && s !== 'x'", True), ("!n", False), ("a.length", 3), ("o.k", 1),
@@ -88,7 +91,9 @@ def test_prove_a_number_too_large_for_a_double_is_infinite():
 def test_prove_random_expressions_match_node():
     """Needs Node. FUZZ_SEED and FUZZ_COUNT choose other expressions."""
     if not shutil.which("node"):
-        return
+        if os.environ.get("REQUIRE_NODE"):
+            pytest.fail("REQUIRE_NODE is set, but node is not on PATH")
+        pytest.skip("needs node")
     seed, count = int(os.environ.get("FUZZ_SEED", 1216)), int(os.environ.get("FUZZ_COUNT", 10000))
     out = subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "ecma_gen.js"), str(seed), str(count)],
                          capture_output=True, encoding="utf-8", check=True).stdout
@@ -174,6 +179,10 @@ def test_control_hostile_nesting_is_an_error_not_a_crash():
             js(src)
         except EcmaError:
             pass
+    # The parser's own limit stops deep nesting, well before Python's recursion limit would.
+    for src in ("(" * 300 + "1" + ")" * 300, "[" * 300 + "]" * 300):
+        with pytest.raises(EcmaError, match="nested too deeply"):
+            js(src)
 
 
 def test_control_strings_without_operators():
