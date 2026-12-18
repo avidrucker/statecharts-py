@@ -8,9 +8,18 @@ import os
 import shutil
 import subprocess
 
-import pytest
-
 from statecharts.ecma import EcmaError, EcmaExecutionModel
+
+
+def _skip(reason: str) -> None:
+    """Skip under pytest; a silent pass under run_tests.py, which has no pytest (RULES E1).
+    With ``REQUIRE_NODE`` set (as in CI) a missing Node is a failure instead."""
+    if os.environ.get("REQUIRE_NODE"):
+        raise AssertionError(f"REQUIRE_NODE is set: {reason}")
+    if "PYTEST_CURRENT_TEST" in os.environ:
+        import pytest
+
+        pytest.skip(reason)
 
 
 def each(names, cases):
@@ -91,9 +100,7 @@ def test_prove_a_number_too_large_for_a_double_is_infinite():
 def test_prove_random_expressions_match_node():
     """Needs Node. FUZZ_SEED and FUZZ_COUNT choose other expressions."""
     if not shutil.which("node"):
-        if os.environ.get("REQUIRE_NODE"):
-            pytest.fail("REQUIRE_NODE is set, but node is not on PATH")
-        pytest.skip("needs node")
+        return _skip("needs node")
     seed, count = int(os.environ.get("FUZZ_SEED", 1216)), int(os.environ.get("FUZZ_COUNT", 10000))
     out = subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "ecma_gen.js"), str(seed), str(count)],
                          capture_output=True, encoding="utf-8", check=True).stdout
@@ -181,8 +188,12 @@ def test_control_hostile_nesting_is_an_error_not_a_crash():
             pass
     # The parser's own limit stops deep nesting, well before Python's recursion limit would.
     for src in ("(" * 300 + "1" + ")" * 300, "[" * 300 + "]" * 300):
-        with pytest.raises(EcmaError, match="nested too deeply"):
+        try:
             js(src)
+        except EcmaError as exc:
+            assert "nested too deeply" in str(exc), exc
+        else:
+            raise AssertionError(f"{src[:20]}... was accepted")
 
 
 def test_control_strings_without_operators():

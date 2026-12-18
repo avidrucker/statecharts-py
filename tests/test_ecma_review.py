@@ -10,7 +10,6 @@ import shutil
 import subprocess
 import sys
 
-import pytest
 
 from statecharts import ecma
 from statecharts.ecma import EcmaError, EcmaExecutionModel, js_eval
@@ -19,6 +18,34 @@ NODE = shutil.which("node") or ("/opt/node22/bin/node" if os.path.exists("/opt/n
 VARS = {"n": 3, "s": "abc", "a": [1, 2, 3], "o": {"k": 1}, "e": "\U0001F600", "big": "9" * 4301}
 THROW = object()
 
+
+
+def _skip(reason: str) -> None:
+    """Skip under pytest; a silent pass under run_tests.py, which has no pytest (RULES E1).
+    With ``REQUIRE_NODE`` set (as in CI) a missing Node is a failure instead."""
+    if os.environ.get("REQUIRE_NODE"):
+        raise AssertionError(f"REQUIRE_NODE is set: {reason}")
+    if "PYTEST_CURRENT_TEST" in os.environ:
+        import pytest
+
+        pytest.skip(reason)
+
+
+def each(names, cases):
+    """Run a test once for each case: pytest's parametrize, without needing pytest (RULES E1)."""
+    names = names.split(",")
+
+    def wrap(test):
+        def run(**outer):
+            for case in cases:
+                args = dict(zip(names, case if len(names) > 1 else (case,)), **outer)
+                try:
+                    test(**args)
+                except Exception as exc:
+                    raise AssertionError(f"{args}: {exc!r}") from exc
+        run.__name__, run.__doc__ = test.__name__, test.__doc__
+        return run
+    return wrap
 
 def js(src, **extra):
     try:
@@ -107,7 +134,7 @@ CASES = [
 ]
 
 
-@pytest.mark.parametrize("finding,arm,src,want", CASES, ids=[f"{c[0]}-{c[1]}-{c[2]!r}" for c in CASES])
+@each("finding,arm,src,want", CASES)
 def test_matches_javascript(finding, arm, src, want):
     assert same(js(src), want), f"{src!r}: got {js(src)!r}, Node gives {want!r}"
 
@@ -115,7 +142,7 @@ def test_matches_javascript(finding, arm, src, want):
 def test_node_agrees():
     """Every expected value above is what Node 22 gives."""
     if NODE is None:
-        pytest.skip("Node not available")
+        return _skip("Node not available")
     prog = r"""
 const {cases, vars} = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 const f = c => { try { return {v: (0, eval)('(function(' + Object.keys(vars) + '){return (' + c + '\n)})')(...Object.values(vars))}; }
@@ -158,7 +185,7 @@ class _Leaky:
         return ("leak", k)
 
 
-@pytest.mark.parametrize("src", ["g.secret", "g['__class__']", "g.x()", "String(g)", "d.__class__", "d.get", "t.__class__",
+@each("src", ["g.secret", "g['__class__']", "g.x()", "String(g)", "d.__class__", "d.get", "t.__class__",
                                  "(t.upper)()", "t['format']", "l.append", "Object.keys(g)"])
 def test_host_objects_stay_out_of_reach(src):
     class D(dict):
