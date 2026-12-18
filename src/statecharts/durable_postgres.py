@@ -289,11 +289,13 @@ class PostgresStore:
 
     # Both check `claimed_at`, so a slow worker whose lease ran out can't change a row that another
     # worker has claimed since.
-    def bump_attempts(self, row: dict) -> None:
-        """Record a failed delivery of a claimed row. It stays leased, which spaces the retries."""
+    def bump_attempts(self, row: dict, failed_at: Optional[float] = None) -> None:
+        """Record a failed delivery of a claimed row. It stays leased, which spaces the retries.
+        The lease starts again at ``failed_at``, so a slow failure still waits a whole lease."""
         self._exec(
-            "UPDATE timers SET attempts=attempts+1 WHERE id=%s AND claimed_at=%s",
-            (row["id"], row["claimed_at"]),
+            "UPDATE timers SET attempts=attempts+1, claimed_at=GREATEST(claimed_at, %s) "
+            "WHERE id=%s AND claimed_at=%s",
+            (row["claimed_at"] if failed_at is None else failed_at, row["id"], row["claimed_at"]),
         )
 
     def dead_letter(self, row: dict, error: str) -> None:
@@ -364,7 +366,7 @@ class PostgresRuntime(DurableRuntime):
                 break
             except Exception as exc:  # noqa: BLE001 — poison (handler / data / decode / unknown)
                 try:
-                    self._count_failure(row, exc)
+                    self._count_failure(row, exc, self._failed_at(t, now))
                 except StoreError as err:
                     logger.warning("durable(pg): store unavailable, will retry on the next tick: %s", err)
                     break
@@ -378,13 +380,13 @@ class PostgresRuntime(DurableRuntime):
                 logger.debug("durable(pg): dropped event for stopped session %r", session_id)
         return delivered
 
-    def _count_failure(self, row: dict, exc: Exception) -> None:
+    def _count_failure(self, row: dict, exc: Exception, failed_at: Optional[float] = None) -> None:
         attempt = row["attempts"] + 1
         dead = attempt >= self.DEAD_LETTER_CAP
         if dead:
             self.store.dead_letter(row, str(exc))
         else:
-            self.store.bump_attempts(row)
+            self.store.bump_attempts(row, failed_at)
         logger.warning(
             "durable(pg): delivery failed for session %r (id=%s, attempt %d/%d), %s: %s",
             row["session_id"], row["id"], attempt, self.DEAD_LETTER_CAP,
