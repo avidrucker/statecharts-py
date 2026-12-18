@@ -1,0 +1,502 @@
+# Bugs that no test catches, from: python3 scripts/mutate.py --update-baseline
+src/statecharts/aio.py condition false #1: not isinstance(chart, Chart) -> False
+src/statecharts/aio.py condition false #1: not self.wm.running -> False
+src/statecharts/aio.py condition false #1: tick is None -> False
+src/statecharts/aio.py condition true #1: not self.wm.running -> True
+src/statecharts/aio.py condition true #1: self.wm.running -> True
+src/statecharts/aio.py condition true #2: self.wm.running -> True
+src/statecharts/aio.py drop call #1: env_kwargs.setdefault("event_queue", MemoryEventQueue(clock=Clock())) -> pass
+src/statecharts/aio.py drop call #1: self._stopped.set() -> pass
+src/statecharts/aio.py drop not #1: not self.wm.running -> (self.wm.running)
+src/statecharts/aio.py return None #1: return dict(self.wm.datamodel) -> return
+src/statecharts/aio.py return None #1: return self.wm.running -> return
+src/statecharts/algorithm.py and/or #1: delay and delay > 0 -> (delay or delay > 0)
+src/statecharts/algorithm.py and/or #1: grandparent is not None and c.is_parallel(grandparent) -> (grandparent is not None or c.is_parallel(grandparent))
+src/statecharts/algorithm.py and/or #1: isinstance(whole, list) and isinstance(step, int) and step < len(whole -> (isinstance(whole, list) or isinstance(step, int) or step < len(whole)
+src/statecharts/algorithm.py and/or #1: item.label or "log" -> (item.label and 'log')
+src/statecharts/algorithm.py and/or #1: root != item.location and not run.declares(item.location) -> (root != item.location or not run.declares(item.location))
+src/statecharts/algorithm.py and/or #2: delay and delay > 0 -> (delay or delay > 0)
+src/statecharts/algorithm.py compare #1: delay > 0 -> (delay >= 0)
+src/statecharts/algorithm.py compare #1: i >= 0 -> (i > 0)
+src/statecharts/algorithm.py compare #1: item.type_expr is None -> (item.type_expr is not None)
+src/statecharts/algorithm.py compare #1: len(transitions) > 1 -> (len(transitions) >= 1)
+src/statecharts/algorithm.py compare #1: run.settle_iterations > MAX_SETTLE_ITERATIONS -> (run.settle_iterations >= MAX_SETTLE_ITERATIONS)
+src/statecharts/algorithm.py compare #1: step < len(whole) -> (step <= len(whole))
+src/statecharts/algorithm.py compare #1: t.type == "internal" -> (t.type != 'internal')
+src/statecharts/algorithm.py compare #2: delay > 0 -> (delay >= 0)
+src/statecharts/algorithm.py condition false #1: b -> False
+src/statecharts/algorithm.py condition false #1: c.is_history(tid) -> False
+src/statecharts/algorithm.py condition false #1: default -> False
+src/statecharts/algorithm.py condition false #1: domain is None -> False
+src/statecharts/algorithm.py condition false #1: ev.invokeid and ev.invokeid in run.invocations -> False
+src/statecharts/algorithm.py condition false #1: hasattr(model, "declares") -> False
+src/statecharts/algorithm.py condition false #1: hv -> False
+src/statecharts/algorithm.py condition false #1: isinstance(item, Log) -> False
+src/statecharts/algorithm.py condition false #1: isinstance(ops, (AssignOp, DeleteOp)) -> False
+src/statecharts/algorithm.py condition false #1: isinstance(spec, (int, float)) -> False
+src/statecharts/algorithm.py condition false #1: item.delay_expr is not None -> False
+src/statecharts/algorithm.py condition false #1: m is None -> False
+src/statecharts/algorithm.py condition false #1: node.donedata is None -> False
+src/statecharts/algorithm.py condition false #1: not et.transition.target -> False
+src/statecharts/algorithm.py condition false #1: not isinstance(array, (list, tuple)) -> False
+src/statecharts/algorithm.py condition false #1: not run.running -> False
+src/statecharts/algorithm.py condition false #1: not tstates -> False
+src/statecharts/algorithm.py condition false #1: not wm.initialized -> False
+src/statecharts/algorithm.py condition false #1: parent_q is None -> False
+src/statecharts/algorithm.py condition false #1: root.startswith("_") -> False
+src/statecharts/algorithm.py condition false #1: send_type not in (None, "", "scxml", _SCXML_PROCESSOR) -> False
+src/statecharts/algorithm.py condition false #1: sid in default_hist -> False
+src/statecharts/algorithm.py condition false #1: spec is None -> False
+src/statecharts/algorithm.py condition false #1: t.type == "internal" and c.is_compound(et.source) and all( c.is_descen -> False
+src/statecharts/algorithm.py condition false #2: c.is_parallel(sid) -> False
+src/statecharts/algorithm.py condition false #2: found -> False
+src/statecharts/algorithm.py condition false #2: not node.datamodel -> False
+src/statecharts/algorithm.py condition true #1: b -> True
+src/statecharts/algorithm.py condition true #1: c.is_history(child.id) -> True
+src/statecharts/algorithm.py condition true #1: c.is_parallel(sid) -> True
+src/statecharts/algorithm.py condition true #1: callable(item) -> True
+src/statecharts/algorithm.py condition true #1: callable(spec) -> True
+src/statecharts/algorithm.py condition true #1: child.history_type == "deep" -> True
+src/statecharts/algorithm.py condition true #1: default -> True
+src/statecharts/algorithm.py condition true #1: domain is not None -> True
+src/statecharts/algorithm.py condition true #1: enabled -> True
+src/statecharts/algorithm.py condition true #1: et.transition.target -> True
+src/statecharts/algorithm.py condition true #1: grandparent is not None and c.is_parallel(grandparent) -> True
+src/statecharts/algorithm.py condition true #1: isinstance(whole, list) and isinstance(step, int) and step < len(whole -> True
+src/statecharts/algorithm.py condition true #1: len(transitions) > 1 -> True
+src/statecharts/algorithm.py condition true #1: not any(c.is_descendant(s, child) for s in to_enter) -> True
+src/statecharts/algorithm.py condition true #1: not run.declares(loc) -> True
+src/statecharts/algorithm.py condition true #1: run.declares(loc) -> True
+src/statecharts/algorithm.py condition true #1: s not in seen -> True
+src/statecharts/algorithm.py condition true #1: s.endswith("s") -> True
+src/statecharts/algorithm.py condition true #1: sid in default_entry -> True
+src/statecharts/algorithm.py condition true #1: v.env is None -> True
+src/statecharts/algorithm.py condition true #2: c.is_compound(sid) -> True
+src/statecharts/algorithm.py condition true #2: enabled -> True
+src/statecharts/algorithm.py condition true #2: et not in enabled -> True
+src/statecharts/algorithm.py constant + 1 #1: MAX_SETTLE_ITERATIONS = 100_000 -> MAX_SETTLE_ITERATIONS = 100001
+src/statecharts/algorithm.py constant + 1 #1: delay and delay > 0 -> delay and delay > 1
+src/statecharts/algorithm.py constant + 1 #1: env.event_queue.send(ev, delay=delay if delay and delay > 0 else 0, se -> env.event_queue.send(ev, delay=delay if delay and delay > 1 else 0, se
+src/statecharts/algorithm.py constant + 1 #1: i >= 0 -> i >= 1
+src/statecharts/algorithm.py constant + 1 #1: run.settle_iterations += 1 -> run.settle_iterations += 2
+src/statecharts/algorithm.py constant + 1 #1: self.settle_iterations = 0 -> self.settle_iterations = 1
+src/statecharts/algorithm.py drop call #1: _add_ancestor_states(run, s, parent, to_enter, default_entry, default_ -> pass
+src/statecharts/algorithm.py drop call #1: _add_ancestor_states(run, s, sid, to_enter, default_entry, default_his -> pass
+src/statecharts/algorithm.py drop call #1: _logger.debug("[%s] %s", label, _ev(run, item.expr)) -> pass
+src/statecharts/algorithm.py drop call #1: _raise_error(run, "error.communication") -> pass
+src/statecharts/algorithm.py drop call #1: _run_block(run, default_hist[sid]) -> pass
+src/statecharts/algorithm.py drop call #1: _run_block(run, run.invocations[ev.invokeid].finalize) -> pass
+src/statecharts/algorithm.py drop call #1: b.discard(i2) -> pass
+src/statecharts/algorithm.py drop call #1: run.exited_invocations.clear() -> pass
+src/statecharts/algorithm.py drop call #1: seen.add(s) -> pass
+src/statecharts/algorithm.py drop call #1: super().__init__(message) -> pass
+src/statecharts/algorithm.py drop call #2: _add_ancestor_states(run, s, parent, to_enter, default_entry, default_ -> pass
+src/statecharts/algorithm.py drop call #2: _raise_error(run) -> pass
+src/statecharts/algorithm.py drop call #2: add(s) -> pass
+src/statecharts/algorithm.py drop call #2: run.states_to_invoke.clear() -> pass
+src/statecharts/algorithm.py drop call #3: _raise_error(run) -> pass
+src/statecharts/algorithm.py flip bool #1: self.running = False -> self.running = True
+src/statecharts/algorithm.py flip bool #2: found = True -> found = False
+src/statecharts/algorithm.py return None #1: return False -> return
+src/statecharts/algorithm.py return None #1: return all(_is_in_final_state(run, ch) for ch in c.child_state_ids(sid -> return
+src/statecharts/algorithm.py return None #1: return et.source -> return
+src/statecharts/algorithm.py return None #1: return int(float(s)) -> return
+src/statecharts/algorithm.py return None #1: return {} -> return
+src/statecharts/algorithm.py return None #2: return False -> return
+src/statecharts/algorithm.py return None #2: return set() -> return
+src/statecharts/chart.py and/or #1: child.id or f"{child.kind}{i}" -> (child.id and f'{child.kind}{i}')
+src/statecharts/chart.py arith #1: len(node.transitions) - len(slots) -> (len(node.transitions) + len(slots))
+src/statecharts/chart.py arith #1: self._order - 1 -> (self._order + 1)
+src/statecharts/chart.py compare #1: len(n.child_states) > 0 -> (len(n.child_states) >= 0)
+src/statecharts/chart.py condition false #1: nid is None -> False
+src/statecharts/chart.py condition true #1: isinstance(c, _Initial) -> True
+src/statecharts/chart.py constant + 1 #1: positions = [0] * len(slots) -> positions = [1] * len(slots)
+src/statecharts/chart.py constant + 1 #1: range(len(node.children) + 1) -> range(len(node.children) + 2)
+src/statecharts/chart.py constant + 1 #1: return self._order - 1 -> return self._order - 2
+src/statecharts/chart.py constant + 1 #1: self._order += 1 -> self._order += 2
+src/statecharts/chart.py constant + 1 #1: self._order = 0 -> self._order = 1
+src/statecharts/chart.py constant + 1 #1: slots += [0] * (len(node.transitions) - len(slots)) -> slots += [1] * (len(node.transitions) - len(slots))
+src/statecharts/chart.py drop call #1: merged.update(kwargs) -> pass
+src/statecharts/chart.py return None #1: return False -> return
+src/statecharts/convenience.py condition true #1: cond is not None -> True
+src/statecharts/convenience.py constant + 1 #1: delay = opts.get("delay", 0) -> delay = opts.get("delay", 1)
+src/statecharts/convenience.py constant + 1 #1: i += 1 -> i += 2
+src/statecharts/data_model.py condition false #1: isinstance(op, DeleteOp) -> False
+src/statecharts/data_model.py condition true #1: isinstance(op, AssignOp) -> True
+src/statecharts/data_model.py condition true #1: isinstance(op, DeleteOp) -> True
+src/statecharts/data_model.py drop call #1: store.pop(op.location, None) -> pass
+src/statecharts/durable.py and/or #1: "locked" not in str(exc) or time.monotonic() > deadline -> ('locked' not in str(exc) and time.monotonic() > deadline)
+src/statecharts/durable.py and/or #1: row and row["d"] is not None -> (row or row['d'] is not None)
+src/statecharts/durable.py arith #1: n - 1 -> (n + 1)
+src/statecharts/durable.py arith #1: self.BACKOFF_BASE_S * (2 ** (n - 1)) -> (self.BACKOFF_BASE_S / 2 ** (n - 1))
+src/statecharts/durable.py arith #1: t + backoff -> (t - backoff)
+src/statecharts/durable.py compare #1: path != ":memory:" -> (path == ':memory:')
+src/statecharts/durable.py compare #1: status == "dropped" -> (status != 'dropped')
+src/statecharts/durable.py compare #1: time.monotonic() > deadline -> (time.monotonic() >= deadline)
+src/statecharts/durable.py compare #2: "attempts" not in cols -> ('attempts' in cols)
+src/statecharts/durable.py condition false #1: "locked" not in str(exc) or time.monotonic() > deadline -> False
+src/statecharts/durable.py condition false #1: earliest is None -> False
+src/statecharts/durable.py condition false #1: not isinstance(chart, Chart) -> False
+src/statecharts/durable.py condition false #1: not rec.wm.running -> False
+src/statecharts/durable.py condition false #1: path != ":memory:" -> False
+src/statecharts/durable.py condition false #1: rec is None -> False
+src/statecharts/durable.py condition false #1: row is None -> False
+src/statecharts/durable.py condition false #1: self._data_model is not None -> False
+src/statecharts/durable.py condition false #1: self._query_one( "SELECT 1 FROM session_gates WHERE retry_at > ? LIMIT -> False
+src/statecharts/durable.py condition false #1: self.store.peek_one_due(t) is None -> False
+src/statecharts/durable.py condition false #1: status == "dropped" -> False
+src/statecharts/durable.py condition false #2: "attempts" not in cols -> False
+src/statecharts/durable.py condition false #2: outer -> False
+src/statecharts/durable.py condition false #2: row is None -> False
+src/statecharts/durable.py condition true #1: "attempts" not in cols -> True
+src/statecharts/durable.py condition true #1: path != ":memory:" -> True
+src/statecharts/durable.py condition true #1: status == "delivered" -> True
+src/statecharts/durable.py condition true #1: status == "dropped" -> True
+src/statecharts/durable.py condition true #2: "attempts" not in cols -> True
+src/statecharts/durable.py condition true #2: outer -> True
+src/statecharts/durable.py condition true #3: outer -> True
+src/statecharts/durable.py constant + 1 #1: 10_000 -> 10001
+src/statecharts/durable.py constant + 1 #1: backoff = min(self.BACKOFF_BASE_S * (2 ** (n - 1)), self.BACKOFF_MAX_S -> backoff = min(self.BACKOFF_BASE_S * (2 ** (n - 2)), self.BACKOFF_MAX_S
+src/statecharts/durable.py constant + 1 #1: backoff = min(self.BACKOFF_BASE_S * (2 ** (n - 1)), self.BACKOFF_MAX_S -> backoff = min(self.BACKOFF_BASE_S * (3 ** (n - 1)), self.BACKOFF_MAX_S
+src/statecharts/durable.py constant + 1 #1: self._sp += 1 -> self._sp += 2
+src/statecharts/durable.py constant + 1 #1: self._sp = 0 -> self._sp = 1
+src/statecharts/durable.py drop call #1: logger.debug("durable: dropped event for stopped session %r", session_ -> pass
+src/statecharts/durable.py drop call #1: logger.warning( "durable: dead-lettered event for session %r after %d  -> pass
+src/statecharts/durable.py drop call #1: logger.warning( "durable: dead-lettered undecodable event for session  -> pass
+src/statecharts/durable.py drop call #1: logger.warning("durable: store unavailable, will retry on the next tic -> pass
+src/statecharts/durable.py drop call #1: self._exec("DELETE FROM session_gates WHERE session_id=?", (session_id -> pass
+src/statecharts/durable.py drop call #1: self._exec(f"RELEASE {name}") -> pass
+src/statecharts/durable.py drop call #1: self._exec(f"ROLLBACK TO {name}") -> pass
+src/statecharts/durable.py drop call #1: self._use_wal() -> pass
+src/statecharts/durable.py drop call #1: self.conn.close() -> pass
+src/statecharts/durable.py drop call #1: self.conn.commit() -> pass
+src/statecharts/durable.py drop call #1: self.conn.execute("PRAGMA busy_timeout=5000") -> pass
+src/statecharts/durable.py drop call #1: self.conn.execute("PRAGMA journal_mode=WAL") -> pass
+src/statecharts/durable.py drop call #1: self.store.clear_gate(session_id) -> pass
+src/statecharts/durable.py drop call #1: time.sleep(0.005) -> pass
+src/statecharts/durable.py drop call #2: self._exec(f"RELEASE {name}") -> pass
+src/statecharts/durable.py drop call #2: self._rollback_quietly() -> pass
+src/statecharts/durable.py drop call #2: self.store.clear_gate(session_id) -> pass
+src/statecharts/durable.py drop call #3: self._commit() -> pass
+src/statecharts/durable.py drop call #4: self._commit() -> pass
+src/statecharts/durable.py drop call #5: self._commit() -> pass
+src/statecharts/durable.py drop call #6: self._commit() -> pass
+src/statecharts/durable.py drop call #7: self._commit() -> pass
+src/statecharts/durable.py drop call #8: self._commit() -> pass
+src/statecharts/durable.py flip bool #1: True -> False
+src/statecharts/durable.py return None #1: return "dropped" -> return
+src/statecharts/durable.py return None #1: return [] -> return
+src/statecharts/durable.py return None #1: return [r["session_id"] for r in self._query_all("SELECT session_id FR -> return
+src/statecharts/durable.py return None #1: return wm -> return
+src/statecharts/durable_postgres.py and/or #1: row and row["d"] is not None -> (row or row['d'] is not None)
+src/statecharts/durable_postgres.py compare #1: status == "dropped" -> (status != 'dropped')
+src/statecharts/durable_postgres.py condition false #1: not schema.replace("_", "").isalnum() -> False
+src/statecharts/durable_postgres.py condition false #1: row is None -> False
+src/statecharts/durable_postgres.py condition false #1: status == "dropped" -> False
+src/statecharts/durable_postgres.py condition true #1: schema is not None -> True
+src/statecharts/durable_postgres.py condition true #1: self.conn.execute("SELECT to_regclass('timers_one_per_session') AS i") -> True
+src/statecharts/durable_postgres.py condition true #1: status == "delivered" -> True
+src/statecharts/durable_postgres.py condition true #1: status == "dropped" -> True
+src/statecharts/durable_postgres.py condition true #2: self.conn.execute("SELECT to_regclass('timers_one_per_session') AS i") -> True
+src/statecharts/durable_postgres.py constant + 1 #1: 10_000 -> 10001
+src/statecharts/durable_postgres.py constant + 1 #1: return int(row["n"]) if row else 0 -> return int(row["n"]) if row else 1
+src/statecharts/durable_postgres.py drop call #1: logger.debug("durable(pg): dropped event for stopped session %r", sess -> pass
+src/statecharts/durable_postgres.py drop call #1: logger.warning( "durable(pg): delivery failed for session %r (id=%s, a -> pass
+src/statecharts/durable_postgres.py drop call #1: logger.warning("durable(pg): store unavailable, will retry on the next -> pass
+src/statecharts/durable_postgres.py drop call #1: self.conn.close() -> pass
+src/statecharts/durable_postgres.py drop call #1: self.conn.execute("LOCK TABLE timers IN SHARE ROW EXCLUSIVE MODE") -> pass
+src/statecharts/durable_postgres.py drop call #2: logger.warning("durable(pg): store unavailable, will retry on the next -> pass
+src/statecharts/durable_postgres.py drop call #3: logger.warning("durable(pg): store unavailable, will retry on the next -> pass
+src/statecharts/durable_postgres.py return None #1: return [r["session_id"] for r in self._query_all("SELECT session_id FR -> return
+src/statecharts/durable_postgres.py return None #1: return int(row["n"]) if row else 0 -> return
+src/statecharts/ecma.py and/or #1: _is_number(a) and _is_number(b) -> (_is_number(a) or _is_number(b))
+src/statecharts/ecma.py and/or #1: a is None or b is None -> (a is None and b is None)
+src/statecharts/ecma.py and/or #1: bool(args) and to_string(args[0]) in v -> (bool(args) or to_string(args[0]) in v)
+src/statecharts/ecma.py and/or #1: isinstance(a, bool) or isinstance(b, bool) or a is None or b is None -> (isinstance(a, bool) and isinstance(b, bool) and (a is None) and (b is
+src/statecharts/ecma.py and/or #1: isinstance(a, str) and isinstance(b, str) -> (isinstance(a, str) or isinstance(b, str))
+src/statecharts/ecma.py and/or #1: isinstance(v, dict) and callable(v.get(name)) -> (isinstance(v, dict) or callable(v.get(name)))
+src/statecharts/ecma.py and/or #1: len(links) > 1 and links[1][0] == "call" -> (len(links) > 1 or links[1][0] == 'call')
+src/statecharts/ecma.py and/or #1: m[2] or m[3] or m[4] -> (m[2] and m[3] and m[4])
+src/statecharts/ecma.py and/or #1: name == "Math" and key in _MATH -> (name == 'Math' or key in _MATH)
+src/statecharts/ecma.py and/or #1: node[1] in _FUNCTIONS or node[1] == "In" and self.In -> (node[1] in _FUNCTIONS and (node[1] == 'In' and self.In))
+src/statecharts/ecma.py and/or #1: text == "{" and kind == "op" -> (text == '{' or kind == 'op')
+src/statecharts/ecma.py arith #1: "." + text[1:] -> ('.' - text[1:])
+src/statecharts/ecma.py arith #1: 2 * i + 2 -> (2 * i - 2)
+src/statecharts/ecma.py arith #1: 2 * i -> (2 / i)
+src/statecharts/ecma.py arith #1: len(_units(s[:at])) // 2 -> (len(_units(s[:at])) * 2)
+src/statecharts/ecma.py arith #1: math.copysign(math.inf, x) * math.copysign(1, y) -> (math.copysign(math.inf, x) / math.copysign(1, y))
+src/statecharts/ecma.py arith #1: s + "".join(map(to_string, args)) -> (s - ''.join(map(to_string, args)))
+src/statecharts/ecma.py arith #2: 2 * i -> (2 / i)
+src/statecharts/ecma.py arith #2: i + 1 -> (i - 1)
+src/statecharts/ecma.py arith #2: len(units) // 2 -> (len(units) * 2)
+src/statecharts/ecma.py compare #1: (name, key) in _STATIC -> ((name, key) not in _STATIC)
+src/statecharts/ecma.py compare #1: abs(base) < 99 -> (abs(base) <= 99)
+src/statecharts/ecma.py compare #1: abs(x) <= 2 ** 53 -> (abs(x) < 2 ** 53)
+src/statecharts/ecma.py compare #1: at < 0 -> (at <= 0)
+src/statecharts/ecma.py compare #1: base == base -> (base != base)
+src/statecharts/ecma.py compare #1: len(links) > 1 -> (len(links) >= 1)
+src/statecharts/ecma.py compare #1: math.copysign(1, x) < 0 -> (math.copysign(1, x) <= 0)
+src/statecharts/ecma.py compare #1: name == "Math" -> (name != 'Math')
+src/statecharts/ecma.py compare #1: name == "parseInt" -> (name != 'parseInt')
+src/statecharts/ecma.py compare #1: name not in ("Math", "Array", "Object") -> (name in ('Math', 'Array', 'Object'))
+src/statecharts/ecma.py compare #1: point > 21 -> (point >= 21)
+src/statecharts/ecma.py compare #1: self.depth > MAX_DEPTH -> (self.depth >= MAX_DEPTH)
+src/statecharts/ecma.py compare #1: to_string(args[0]) in v -> (to_string(args[0]) not in v)
+src/statecharts/ecma.py compare #1: x > 0 -> (x >= 0)
+src/statecharts/ecma.py compare #1: x >= 0 -> (x > 0)
+src/statecharts/ecma.py compare #2: a == b -> (a != b)
+src/statecharts/ecma.py compare #2: i is None -> (i is not None)
+src/statecharts/ecma.py compare #2: kind == "name" -> (kind != 'name')
+src/statecharts/ecma.py compare #2: x > 0 -> (x >= 0)
+src/statecharts/ecma.py compare #3: a == b -> (a != b)
+src/statecharts/ecma.py compare #3: n != n -> (n == n)
+src/statecharts/ecma.py condition false #1: (name, key) in _STATIC -> False
+src/statecharts/ecma.py condition false #1: a is None or b is None -> False
+src/statecharts/ecma.py condition false #1: code -> False
+src/statecharts/ecma.py condition false #1: f is None -> False
+src/statecharts/ecma.py condition false #1: isinstance(a, bool) or isinstance(b, bool) or a is None or b is None -> False
+src/statecharts/ecma.py condition false #1: isinstance(obj, (bool, int, float)) -> False
+src/statecharts/ecma.py condition false #1: isinstance(v, dict) -> False
+src/statecharts/ecma.py condition false #1: isinstance(v, dict) and callable(v.get(name)) -> False
+src/statecharts/ecma.py condition false #1: isinstance(v, dict) and name == "hasOwnProperty" -> False
+src/statecharts/ecma.py condition false #1: kind != "name" -> False
+src/statecharts/ecma.py condition false #1: kind == "call" -> False
+src/statecharts/ecma.py condition false #1: kind not in ("name", "str", "num") -> False
+src/statecharts/ecma.py condition false #1: m is None -> False
+src/statecharts/ecma.py condition false #1: m[1] in "ux" -> False
+src/statecharts/ecma.py condition false #1: name == "Math" and key == "PI" -> False
+src/statecharts/ecma.py condition false #1: name == "toString" and isinstance(v, (bool, int, float, dict)) and not -> False
+src/statecharts/ecma.py condition false #1: not -1 < n < length -> False
+src/statecharts/ecma.py condition false #1: not 2 <= base <= 36 -> False
+src/statecharts/ecma.py condition false #1: not args or args[0] is None -> False
+src/statecharts/ecma.py condition false #1: not callable(v) -> False
+src/statecharts/ecma.py condition false #1: not isinstance(a, simple) -> False
+src/statecharts/ecma.py condition false #1: not self.peek("}") -> False
+src/statecharts/ecma.py condition false #1: obj is None -> False
+src/statecharts/ecma.py condition false #1: self.depth > MAX_DEPTH -> False
+src/statecharts/ecma.py condition false #1: text in _RESERVED -> False
+src/statecharts/ecma.py condition false #1: v is None -> False
+src/statecharts/ecma.py condition false #2: v is None -> False
+src/statecharts/ecma.py condition true #1: (name, key) in _STATIC -> True
+src/statecharts/ecma.py condition true #1: _is_number(a) and _is_number(b) or isinstance(a, str) and isinstance(b -> True
+src/statecharts/ecma.py condition true #1: isinstance(a, simple) != isinstance(b, simple) -> True
+src/statecharts/ecma.py condition true #1: isinstance(b, (list, tuple)) -> True
+src/statecharts/ecma.py condition true #1: isinstance(expr, str) -> True
+src/statecharts/ecma.py condition true #1: isinstance(obj, (bool, int, float)) -> True
+src/statecharts/ecma.py condition true #1: isinstance(obj, (list, tuple)) -> True
+src/statecharts/ecma.py condition true #1: isinstance(obj, str) -> True
+src/statecharts/ecma.py condition true #1: isinstance(v, (list, tuple)) -> True
+src/statecharts/ecma.py condition true #1: isinstance(v, dict) -> True
+src/statecharts/ecma.py condition true #1: isinstance(v, dict) and callable(v.get(name)) -> True
+src/statecharts/ecma.py condition true #1: len(links) > 1 and links[1][0] == "call" -> True
+src/statecharts/ecma.py condition true #1: name == "Math" and key in _MATH -> True
+src/statecharts/ecma.py condition true #1: name in self.variables -> True
+src/statecharts/ecma.py condition true #1: not callable(v) -> True
+src/statecharts/ecma.py condition true #1: text == "{" and kind == "op" -> True
+src/statecharts/ecma.py constant + 1 #1: 0 -> 1
+src/statecharts/ecma.py constant + 1 #1: 3 -> 4
+src/statecharts/ecma.py constant + 1 #1: 4 -> 5
+src/statecharts/ecma.py constant + 1 #1: MAX_DEPTH = 64 -> MAX_DEPTH = 65
+src/statecharts/ecma.py constant + 1 #1: _SPACE = " \t\n\r\v\f\u00a0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff" -> _SPACE = " \t\n\r\v\f\u00a0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff"
+src/statecharts/ecma.py constant + 1 #1: a = max(0, _integer(args[0] if args else None, 0, length)) -> a = max(0, _integer(args[0] if args else None, 1, length))
+src/statecharts/ecma.py constant + 1 #1: base = int(base) if isinstance(base, (int, float)) and base == base an -> base = int(base) if isinstance(base, (int, float)) and base == base an
+src/statecharts/ecma.py constant + 1 #1: base in (0, 16) and s[:2] in ("0x", "0X") -> base in (0, 17) and s[:2] in ("0x", "0X")
+src/statecharts/ecma.py constant + 1 #1: code = m[2] or m[3] or m[4] -> code = m[2] or m[4] or m[4]
+src/statecharts/ecma.py constant + 1 #1: code = m[2] or m[3] or m[4] -> code = m[3] or m[3] or m[4]
+src/statecharts/ecma.py constant + 1 #1: i = _index(key, len(units) // 2) -> i = _index(key, len(units) // 3)
+src/statecharts/ecma.py constant + 1 #1: lambda x: math.sqrt(x) if x >= 0 else math.nan -> lambda x: math.sqrt(x) if x >= 1 else math.nan
+src/statecharts/ecma.py constant + 1 #1: level > 6 -> level > 7
+src/statecharts/ecma.py constant + 1 #1: lru_cache(maxsize=1024) -> lru_cache(maxsize=1025)
+src/statecharts/ecma.py constant + 1 #1: mantissa = text[0] + ("." + text[1:] if len(text) > 1 else "") -> mantissa = text[0] + ("." + text[1:] if len(text) > 2 else "")
+src/statecharts/ecma.py constant + 1 #1: mantissa = text[0] + ("." + text[1:] if len(text) > 1 else "") -> mantissa = text[0] + ("." + text[2:] if len(text) > 1 else "")
+src/statecharts/ecma.py constant + 1 #1: n = 0 if n != n else n -> n = 1 if n != n else n
+src/statecharts/ecma.py constant + 1 #1: n = to_number(args[0] if args else 0) -> n = to_number(args[0] if args else 1)
+src/statecharts/ecma.py constant + 1 #1: not -1 < n < length -> not -2 < n < length
+src/statecharts/ecma.py constant + 1 #1: not 2 <= base <= 36 -> not 2 <= base <= 37
+src/statecharts/ecma.py constant + 1 #1: not 2 <= base <= 36 -> not 3 <= base <= 36
+src/statecharts/ecma.py constant + 1 #1: ops = ops[1:] -> ops = ops[2:]
+src/statecharts/ecma.py constant + 1 #1: return "Infinity" if x > 0 else "-Infinity" -> return "Infinity" if x > 1 else "-Infinity"
+src/statecharts/ecma.py constant + 1 #1: return 0 if n != n else int(max(-length, min(length, n))) -> return 1 if n != n else int(max(-length, min(length, n)))
+src/statecharts/ecma.py constant + 1 #1: return None if i is None else _text(units[2 * i:2 * i + 2]) -> return None if i is None else _text(units[2 * i:2 * i + 3])
+src/statecharts/ecma.py constant + 1 #1: return None if i is None else _text(units[2 * i:2 * i + 2]) -> return None if i is None else _text(units[2 * i:3 * i + 2])
+src/statecharts/ecma.py constant + 1 #1: return None if i is None else _text(units[2 * i:2 * i + 2]) -> return None if i is None else _text(units[3 * i:2 * i + 2])
+src/statecharts/ecma.py constant + 1 #1: return _STATIC[name, key](*args[:1]), 2 -> return _STATIC[name, key](*args[:1]), 3
+src/statecharts/ecma.py constant + 1 #1: return _STATIC[name, key](*args[:1]), 2 -> return _STATIC[name, key](*args[:2]), 2
+src/statecharts/ecma.py constant + 1 #1: return at if at < 0 else len(_units(s[:at])) // 2 -> return at if at < 0 else len(_units(s[:at])) // 3
+src/statecharts/ecma.py constant + 1 #1: return at if at < 0 else len(_units(s[:at])) // 2 -> return at if at < 1 else len(_units(s[:at])) // 2
+src/statecharts/ecma.py constant + 1 #1: return bool(args) and to_string(args[0]) in v -> return bool(args) and to_string(args[1]) in v
+src/statecharts/ecma.py constant + 1 #1: return bool(f(*map(to_string, args[:1]))) if name == "In" else f(*args -> return bool(f(*map(to_string, args[:1]))) if name == "In" else f(*args
+src/statecharts/ecma.py constant + 1 #1: return bool(f(*map(to_string, args[:1]))) if name == "In" else f(*args -> return bool(f(*map(to_string, args[:2]))) if name == "In" else f(*args
+src/statecharts/ecma.py constant + 1 #1: return chr(int(code, 16)) -> return chr(int(code, 17))
+src/statecharts/ecma.py constant + 1 #1: return math.copysign(math.inf, x) * math.copysign(1, y) if y == 0 else -> return math.copysign(math.inf, x) * math.copysign(2, y) if y == 0 else
+src/statecharts/ecma.py constant + 1 #1: return math.inf if x > 0 else -math.inf -> return math.inf if x > 1 else -math.inf
+src/statecharts/ecma.py constant + 1 #1: return math.pi, 1 -> return math.pi, 2
+src/statecharts/ecma.py constant + 1 #1: return x, math.copysign(1, x) -> return x, math.copysign(2, x)
+src/statecharts/ecma.py constant + 1 #1: self.depth += 1 -> self.depth += 2
+src/statecharts/ecma.py constant + 1 #1: self.depth -= 1 -> self.depth -= 2
+src/statecharts/ecma.py constant + 1 #1: sign = -1 if s[:1] == "-" else 1 -> sign = -1 if s[:1] == "-" else 2
+src/statecharts/ecma.py constant + 1 #1: sign = -1 if s[:1] == "-" else 1 -> sign = -2 if s[:1] == "-" else 1
+src/statecharts/ecma.py constant + 1 #1: x.is_integer() and abs(x) <= 2 ** 53 and not (x == 0 and math.copysign -> x.is_integer() and abs(x) <= 2 ** 53 and not (x == 0 and math.copysign
+src/statecharts/ecma.py constant + 1 #1: x.is_integer() and abs(x) <= 2 ** 53 and not (x == 0 and math.copysign -> x.is_integer() and abs(x) <= 2 ** 54 and not (x == 0 and math.copysign
+src/statecharts/ecma.py constant + 1 #1: x.is_integer() and abs(x) <= 2 ** 53 and not (x == 0 and math.copysign -> x.is_integer() and abs(x) <= 3 ** 53 and not (x == 0 and math.copysign
+src/statecharts/ecma.py constant + 1 #2: 3 -> 4
+src/statecharts/ecma.py constant + 1 #2: 4 -> 5
+src/statecharts/ecma.py constant + 1 #2: 5 -> 6
+src/statecharts/ecma.py constant + 1 #2: _SPACE = " \t\n\r\v\f\u00a0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff" -> _SPACE = " \t\n\r\v\f\u00a0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff"
+src/statecharts/ecma.py constant + 1 #2: return _number(_MATH[key](*(numbers if key in ("min", "max") else (num -> return _number(_MATH[key](*(numbers if key in ("min", "max") else (num
+src/statecharts/ecma.py constant + 1 #2: return bool(f(*map(to_string, args[:1]))) if name == "In" else f(*args -> return bool(f(*map(to_string, args[:1]))) if name == "In" else f(*args
+src/statecharts/ecma.py constant + 1 #2: x.is_integer() and abs(x) <= 2 ** 53 and not (x == 0 and math.copysign -> x.is_integer() and abs(x) <= 2 ** 53 and not (x == 0 and math.copysign
+src/statecharts/ecma.py constant + 1 #3: 3 -> 4
+src/statecharts/ecma.py constant + 1 #3: 4 -> 5
+src/statecharts/ecma.py constant + 1 #4: 3 -> 4
+src/statecharts/ecma.py constant + 1 #4: 4 -> 5
+src/statecharts/ecma.py constant + 1 #5: 4 -> 5
+src/statecharts/ecma.py drop call #2: self.expect(",") -> pass
+src/statecharts/ecma.py drop not #1: not callable(v) -> (callable(v))
+src/statecharts/ecma.py drop not #1: not isinstance(a, (int, float, str)) -> (isinstance(a, (int, float, str)))
+src/statecharts/ecma.py drop not #1: not isinstance(b, (int, float, str)) -> (isinstance(b, (int, float, str)))
+src/statecharts/ecma.py drop not #2: not args -> (args)
+src/statecharts/ecma.py return None #1: return "[object Object]" -> return
+src/statecharts/ecma.py return None #1: return "undefined" -> return
+src/statecharts/ecma.py return None #1: return None if i is None else _text(units[2 * i:2 * i + 2]) -> return
+src/statecharts/ecma.py return None #1: return _STATIC[name, key](*args[:1]), 2 -> return
+src/statecharts/ecma.py return None #1: return bool(args) and to_string(args[0]) in v -> return
+src/statecharts/ecma.py return None #1: return chr(int(code, 16)) -> return
+src/statecharts/ecma.py return None #1: return expr -> return
+src/statecharts/ecma.py return None #1: return math.pi, 1 -> return
+src/statecharts/ecma.py return None #1: return to_string(v) -> return
+src/statecharts/ecma.py return None #1: return v[name](*args) -> return
+src/statecharts/ecma.py return None #2: return a == b -> return
+src/statecharts/ecma.py return None #3: return math.nan -> return
+src/statecharts/elements.py flip bool #10: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/elements.py flip bool #11: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/elements.py flip bool #12: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/elements.py flip bool #13: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/elements.py flip bool #14: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/elements.py flip bool #1: autoforward: bool = False -> autoforward: bool = True
+src/statecharts/elements.py flip bool #1: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/elements.py flip bool #2: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/elements.py flip bool #3: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/elements.py flip bool #4: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/elements.py flip bool #5: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/elements.py flip bool #6: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/elements.py flip bool #7: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/elements.py flip bool #8: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/elements.py flip bool #9: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/environment.py return None #1: return self.extra.get(key, default) -> return
+src/statecharts/event_queue.py condition true #1: now is None -> True
+src/statecharts/events.py condition false #1: len(d) > len(n) -> False
+src/statecharts/events.py flip bool #1: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/events.py return None #1: return False -> return
+src/statecharts/events.py return None #2: return False -> return
+src/statecharts/events.py return None #3: return False -> return
+src/statecharts/invocations.py and/or #1: invc.done or not invc.wm.running -> (invc.done and (not invc.wm.running))
+src/statecharts/invocations.py and/or #2: invc.done or not invc.wm.running -> (invc.done and (not invc.wm.running))
+src/statecharts/invocations.py condition false #1: inv.id_location is not None -> False
+src/statecharts/invocations.py condition false #1: invc.done or not invc.wm.running -> False
+src/statecharts/invocations.py condition false #1: invoke_type not in _SCXML_TYPES -> False
+src/statecharts/invocations.py condition false #2: invc.done or not invc.wm.running -> False
+src/statecharts/invocations.py constant + 1 #2: 0 -> 1
+src/statecharts/invocations.py drop call #1: run.assign(inv.id_location, invokeid) -> pass
+src/statecharts/invocations.py flip bool #1: autoforward: bool = False -> autoforward: bool = True
+src/statecharts/invocations.py return None #1: return [] -> return
+src/statecharts/ops.py flip bool #1: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/ops.py flip bool #2: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/scxml/loader.py and/or #1: child.get("expr") or child.get("location") -> (child.get('expr') and child.get('location'))
+src/statecharts/scxml/loader.py and/or #1: child.text and child.text.strip() -> (child.text or child.text.strip())
+src/statecharts/scxml/loader.py arith #1: i + 1 -> (i - 1)
+src/statecharts/scxml/loader.py arith #1: i + 4 -> (i - 4)
+src/statecharts/scxml/loader.py compare #1: child.get("src") is not None -> (child.get('src') is None)
+src/statecharts/scxml/loader.py compare #1: ctag == "content" -> (ctag != 'content')
+src/statecharts/scxml/loader.py compare #1: ctag == "else" -> (ctag != 'else')
+src/statecharts/scxml/loader.py compare #1: ctag == "elseif" -> (ctag != 'elseif')
+src/statecharts/scxml/loader.py compare #1: ctag == "param" -> (ctag != 'param')
+src/statecharts/scxml/loader.py compare #1: el.get("autoforward", "false") == "true" -> (el.get('autoforward', 'false') != 'true')
+src/statecharts/scxml/loader.py compare #1: i < n -> (i <= n)
+src/statecharts/scxml/loader.py compare #1: t is not None -> (t is None)
+src/statecharts/scxml/loader.py compare #1: tag == "script" -> (tag != 'script')
+src/statecharts/scxml/loader.py compare #1: xml_text[i + 1] == "?" -> (xml_text[i + 1] != '?')
+src/statecharts/scxml/loader.py compare #2: _local(c.tag) == "transition" -> (_local(c.tag) != 'transition')
+src/statecharts/scxml/loader.py condition false #1: _local(d.tag) != "data" -> False
+src/statecharts/scxml/loader.py condition false #1: _local(root_el.tag) != "scxml" -> False
+src/statecharts/scxml/loader.py condition false #1: child.get("src") is not None -> False
+src/statecharts/scxml/loader.py condition false #1: ctag == "content" -> False
+src/statecharts/scxml/loader.py condition false #1: ctag == "else" -> False
+src/statecharts/scxml/loader.py condition false #1: ctag == "elseif" -> False
+src/statecharts/scxml/loader.py condition false #1: ctag == "finalize" -> False
+src/statecharts/scxml/loader.py condition false #1: ctag == "param" -> False
+src/statecharts/scxml/loader.py condition false #1: end == -1 -> False
+src/statecharts/scxml/loader.py condition false #1: i >= n or xml_text[i] != "<" -> False
+src/statecharts/scxml/loader.py condition false #1: init -> False
+src/statecharts/scxml/loader.py condition false #1: tag == "if" -> False
+src/statecharts/scxml/loader.py condition false #1: tag == "script" -> False
+src/statecharts/scxml/loader.py condition false #1: xml_text.startswith("<!--", i) -> False
+src/statecharts/scxml/loader.py condition false #1: xml_text.startswith("﻿") -> False
+src/statecharts/scxml/loader.py condition false #2: tag == "script" -> False
+src/statecharts/scxml/loader.py condition true #1: child.get("src") is not None -> True
+src/statecharts/scxml/loader.py condition true #1: child.text and child.text.strip() -> True
+src/statecharts/scxml/loader.py condition true #1: ctag == "content" -> True
+src/statecharts/scxml/loader.py condition true #1: ctag == "else" -> True
+src/statecharts/scxml/loader.py condition true #1: ctag == "elseif" -> True
+src/statecharts/scxml/loader.py condition true #1: ctag == "param" -> True
+src/statecharts/scxml/loader.py condition true #1: i < n -> True
+src/statecharts/scxml/loader.py condition true #1: init -> True
+src/statecharts/scxml/loader.py condition true #1: not os.path.isabs(path) -> True
+src/statecharts/scxml/loader.py condition true #1: tag == "foreach" -> True
+src/statecharts/scxml/loader.py condition true #1: tag == "script" -> True
+src/statecharts/scxml/loader.py condition true #1: xml_text.startswith("<!--", i) -> True
+src/statecharts/scxml/loader.py condition true #1: xml_text.startswith("<?", i) -> True
+src/statecharts/scxml/loader.py condition true #2: ctag == "content" -> True
+src/statecharts/scxml/loader.py condition true #2: init -> True
+src/statecharts/scxml/loader.py condition true #3: ctag == "content" -> True
+src/statecharts/scxml/loader.py constant + 1 #1: end = xml_text.find("-->", i + 4) -> end = xml_text.find("-->", i + 5)
+src/statecharts/scxml/loader.py constant + 1 #1: end = xml_text.find("?>", i + 2) -> end = xml_text.find("?>", i + 3)
+src/statecharts/scxml/loader.py constant + 1 #1: end == -1 -> end == -2
+src/statecharts/scxml/loader.py constant + 1 #1: i = 1 -> i = 2
+src/statecharts/scxml/loader.py constant + 1 #1: i = end + (2 if xml_text[i + 1] == "?" else 3) -> i = end + (2 if xml_text[i + 1] == "?" else 4)
+src/statecharts/scxml/loader.py constant + 1 #1: i = end + (2 if xml_text[i + 1] == "?" else 3) -> i = end + (2 if xml_text[i + 2] == "?" else 3)
+src/statecharts/scxml/loader.py constant + 1 #1: i = end + (2 if xml_text[i + 1] == "?" else 3) -> i = end + (3 if xml_text[i + 1] == "?" else 3)
+src/statecharts/scxml/loader.py constant + 1 #1: return tag.rsplit("}", 1)[-1] if "}" in tag else tag -> return tag.rsplit("}", 2)[-1] if "}" in tag else tag
+src/statecharts/scxml/loader.py drop call #1: branches.append((current_cond, tuple(current_content))) -> pass
+src/statecharts/scxml/loader.py drop call #1: current_content.append(_parse_exec(child)) -> pass
+src/statecharts/scxml/loader.py drop call #1: params.append((child.get("name"), child.get("expr") or child.get("loca -> pass
+src/statecharts/scxml/loader.py drop call #2: branches.append((current_cond, tuple(current_content))) -> pass
+src/statecharts/scxml/loader.py drop call #3: branches.append((current_cond, tuple(current_content))) -> pass
+src/statecharts/scxml/loader.py return None #1: return If(branches=tuple(branches)) -> return
+src/statecharts/scxml/loader.py return None #1: return Log(expr=el.get("expr"), label=el.get("label")) -> return
+src/statecharts/scxml/loader.py return None #1: return _parse_if(el) -> return
+src/statecharts/simple.py condition false #1: not isinstance(chart, Chart) -> False
+src/statecharts/simple.py condition false #1: tick is None -> False
+src/statecharts/simple.py condition true #1: self.wm.running -> True
+src/statecharts/store.py and/or #1: not k.startswith("__") and not k.startswith("_") -> (not k.startswith('__') or not k.startswith('_'))
+src/statecharts/store.py condition false #1: ident_ is None -> False
+src/statecharts/store.py condition false #1: names -> False
+src/statecharts/store.py condition false #1: target is None -> False
+src/statecharts/store.py condition true #1: isinstance(op, DeleteOp) -> True
+src/statecharts/store.py condition true #1: names -> True
+src/statecharts/store.py condition true #1: target is not None -> True
+src/statecharts/store.py condition true #2: target is not None -> True
+src/statecharts/store.py drop not #1: not k.startswith("_") -> (k.startswith('_'))
+src/statecharts/store.py drop not #1: not k.startswith("__") -> (k.startswith('__'))
+src/statecharts/store.py flip bool #1: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/store.py flip bool #2: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/store.py flip bool #3: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/store.py return None #1: return (table, id_) -> return
+src/statecharts/store.py return None #1: return default -> return
+src/statecharts/store.py return None #1: return {k: v for k, v in data.items() if not k.startswith("__") and no -> return
+src/statecharts/viz.py arith #1: "s_" + s -> ('s_' - s)
+src/statecharts/viz.py condition false #1: c.is_scxml(sid) -> False
+src/statecharts/viz.py condition false #1: isinstance(chart, Chart) -> False
+src/statecharts/viz.py condition false #1: isinstance(t.cond, str) -> False
+src/statecharts/viz.py condition false #1: s and s[0].isdigit() -> False
+src/statecharts/viz.py condition true #1: isinstance(chart, Chart) -> True
+src/statecharts/viz.py condition true #1: isinstance(chart, StateNode) -> True
+src/statecharts/viz.py condition true #1: node.initial -> True
+src/statecharts/viz.py condition true #2: node.initial -> True
+src/statecharts/viz.py condition true #3: node.initial -> True
+src/statecharts/viz.py drop not #1: not c.is_final(tgt) -> (c.is_final(tgt))
+src/statecharts/viz.py return None #1: return chart -> return
+src/statecharts/viz.py return None #1: return t.cond -> return
+src/statecharts/working_memory.py flip bool #1: dataclass(frozen=True) -> dataclass(frozen=False)
+src/statecharts/working_memory.py flip bool #1: initialized: bool = False -> initialized: bool = True
+src/statecharts/working_memory.py flip bool #1: running: bool = False -> running: bool = True
