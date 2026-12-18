@@ -127,9 +127,7 @@ src/statecharts/data_model.py condition true #1: isinstance(op, DeleteOp) -> Tru
 src/statecharts/data_model.py drop call #1: store.pop(op.location, None) -> pass
 src/statecharts/durable.py and/or #1: "locked" not in str(exc) or time.monotonic() > deadline -> ('locked' not in str(exc) and time.monotonic() > deadline)
 src/statecharts/durable.py and/or #1: row and row["d"] is not None -> (row or row['d'] is not None)
-src/statecharts/durable.py arith #1: n - 1 -> (n + 1)
 src/statecharts/durable.py arith #1: self.BACKOFF_BASE_S * (2 ** (n - 1)) -> (self.BACKOFF_BASE_S / 2 ** (n - 1))
-src/statecharts/durable.py arith #1: t + backoff -> (t - backoff)
 src/statecharts/durable.py compare #1: path != ":memory:" -> (path == ':memory:')
 src/statecharts/durable.py compare #1: status == "dropped" -> (status != 'dropped')
 src/statecharts/durable.py compare #1: time.monotonic() > deadline -> (time.monotonic() >= deadline)
@@ -156,7 +154,6 @@ src/statecharts/durable.py condition true #2: "attempts" not in cols -> True
 src/statecharts/durable.py condition true #2: outer -> True
 src/statecharts/durable.py condition true #3: outer -> True
 src/statecharts/durable.py constant + 1 #1: 10_000 -> 10001
-src/statecharts/durable.py constant + 1 #1: backoff = min(self.BACKOFF_BASE_S * (2 ** (n - 1)), self.BACKOFF_MAX_S -> backoff = min(self.BACKOFF_BASE_S * (2 ** (n - 2)), self.BACKOFF_MAX_S
 src/statecharts/durable.py constant + 1 #1: backoff = min(self.BACKOFF_BASE_S * (2 ** (n - 1)), self.BACKOFF_MAX_S -> backoff = min(self.BACKOFF_BASE_S * (3 ** (n - 1)), self.BACKOFF_MAX_S
 src/statecharts/durable.py constant + 1 #1: self._sp += 1 -> self._sp += 2
 src/statecharts/durable.py constant + 1 #1: self._sp = 0 -> self._sp = 1
@@ -210,47 +207,47 @@ src/statecharts/durable_postgres.py drop call #3: logger.warning("durable(pg): s
 src/statecharts/durable_postgres.py return None #1: return [r["session_id"] for r in self._query_all("SELECT session_id FR -> return
 src/statecharts/durable_postgres.py return None #1: return int(row["n"]) if row else 0 -> return
 src/statecharts/ecma.py and/or #1: _is_number(a) and _is_number(b) -> (_is_number(a) or _is_number(b))
+src/statecharts/ecma.py and/or #1: a == b or _paired(a) == _paired(b) -> (a == b and _paired(a) == _paired(b))
 src/statecharts/ecma.py and/or #1: a is None or b is None -> (a is None and b is None)
 src/statecharts/ecma.py and/or #1: bool(args) and to_string(args[0]) in v -> (bool(args) or to_string(args[0]) in v)
 src/statecharts/ecma.py and/or #1: isinstance(a, bool) or isinstance(b, bool) or a is None or b is None -> (isinstance(a, bool) and isinstance(b, bool) and (a is None) and (b is
-src/statecharts/ecma.py and/or #1: isinstance(a, str) and isinstance(b, str) -> (isinstance(a, str) or isinstance(b, str))
-src/statecharts/ecma.py and/or #1: isinstance(v, dict) and callable(v.get(name)) -> (isinstance(v, dict) or callable(v.get(name)))
 src/statecharts/ecma.py and/or #1: len(links) > 1 and links[1][0] == "call" -> (len(links) > 1 or links[1][0] == 'call')
 src/statecharts/ecma.py and/or #1: m[2] or m[3] or m[4] -> (m[2] and m[3] and m[4])
 src/statecharts/ecma.py and/or #1: name == "Math" and key in _MATH -> (name == 'Math' or key in _MATH)
-src/statecharts/ecma.py and/or #1: node[1] in _FUNCTIONS or node[1] == "In" and self.In -> (node[1] in _FUNCTIONS and (node[1] == 'In' and self.In))
+src/statecharts/ecma.py and/or #1: not isinstance(k, str) and to_string(k) == name -> (not isinstance(k, str) or to_string(k) == name)
 src/statecharts/ecma.py and/or #1: text == "{" and kind == "op" -> (text == '{' or kind == 'op')
+src/statecharts/ecma.py and/or #2: not isinstance(k, str) and to_string(k) == name -> (not isinstance(k, str) or to_string(k) == name)
 src/statecharts/ecma.py arith #1: "." + text[1:] -> ('.' - text[1:])
-src/statecharts/ecma.py arith #1: 2 * i + 2 -> (2 * i - 2)
-src/statecharts/ecma.py arith #1: 2 * i -> (2 / i)
-src/statecharts/ecma.py arith #1: len(_units(s[:at])) // 2 -> (len(_units(s[:at])) * 2)
+src/statecharts/ecma.py arith #1: 2 ** 32 - 1 -> (2 ** 32 + 1)
+src/statecharts/ecma.py arith #1: i + 1 -> (i - 1)
+src/statecharts/ecma.py arith #1: i + len(needle) - 1 -> (i + len(needle) + 1)
+src/statecharts/ecma.py arith #1: i + len(needle) -> (i - len(needle))
+src/statecharts/ecma.py arith #1: len(digits) * math.log2(base) -> (len(digits) / math.log2(base))
 src/statecharts/ecma.py arith #1: math.copysign(math.inf, x) * math.copysign(1, y) -> (math.copysign(math.inf, x) / math.copysign(1, y))
+src/statecharts/ecma.py arith #1: n - 2 ** 32 -> (n + 2 ** 32)
 src/statecharts/ecma.py arith #1: s + "".join(map(to_string, args)) -> (s - ''.join(map(to_string, args)))
-src/statecharts/ecma.py arith #2: 2 * i -> (2 / i)
-src/statecharts/ecma.py arith #2: i + 1 -> (i - 1)
+src/statecharts/ecma.py arith #1: start + len(a) -> (start - len(a))
 src/statecharts/ecma.py arith #2: len(units) // 2 -> (len(units) * 2)
-src/statecharts/ecma.py compare #1: (name, key) in _STATIC -> ((name, key) not in _STATIC)
-src/statecharts/ecma.py compare #1: abs(base) < 99 -> (abs(base) <= 99)
+src/statecharts/ecma.py arith #3: i + 1 -> (i - 1)
 src/statecharts/ecma.py compare #1: abs(x) <= 2 ** 53 -> (abs(x) < 2 ** 53)
-src/statecharts/ecma.py compare #1: at < 0 -> (at <= 0)
-src/statecharts/ecma.py compare #1: base == base -> (base != base)
+src/statecharts/ecma.py compare #1: len(digits) * math.log2(base) > 1100 -> (len(digits) * math.log2(base) >= 1100)
 src/statecharts/ecma.py compare #1: len(links) > 1 -> (len(links) >= 1)
 src/statecharts/ecma.py compare #1: math.copysign(1, x) < 0 -> (math.copysign(1, x) <= 0)
+src/statecharts/ecma.py compare #1: n >= 2 ** 31 -> (n > 2 ** 31)
 src/statecharts/ecma.py compare #1: name == "Math" -> (name != 'Math')
-src/statecharts/ecma.py compare #1: name == "parseInt" -> (name != 'parseInt')
 src/statecharts/ecma.py compare #1: name not in ("Math", "Array", "Object") -> (name in ('Math', 'Array', 'Object'))
 src/statecharts/ecma.py compare #1: point > 21 -> (point >= 21)
 src/statecharts/ecma.py compare #1: self.depth > MAX_DEPTH -> (self.depth >= MAX_DEPTH)
+src/statecharts/ecma.py compare #1: set(text) <= set("01234567") -> (set(text) < set('01234567'))
 src/statecharts/ecma.py compare #1: to_string(args[0]) in v -> (to_string(args[0]) not in v)
 src/statecharts/ecma.py compare #1: x > 0 -> (x >= 0)
 src/statecharts/ecma.py compare #1: x >= 0 -> (x > 0)
-src/statecharts/ecma.py compare #2: a == b -> (a != b)
-src/statecharts/ecma.py compare #2: i is None -> (i is not None)
-src/statecharts/ecma.py compare #2: kind == "name" -> (kind != 'name')
+src/statecharts/ecma.py compare #2: i != -1 -> (i == -1)
+src/statecharts/ecma.py compare #2: to_string(k) == name -> (to_string(k) != name)
 src/statecharts/ecma.py compare #2: x > 0 -> (x >= 0)
 src/statecharts/ecma.py compare #3: a == b -> (a != b)
-src/statecharts/ecma.py compare #3: n != n -> (n == n)
-src/statecharts/ecma.py condition false #1: (name, key) in _STATIC -> False
+src/statecharts/ecma.py compare #4: a == b -> (a != b)
+src/statecharts/ecma.py compare #5: n != n -> (n == n)
 src/statecharts/ecma.py condition false #1: a is None or b is None -> False
 src/statecharts/ecma.py condition false #1: code -> False
 src/statecharts/ecma.py condition false #1: f is None -> False
@@ -265,77 +262,84 @@ src/statecharts/ecma.py condition false #1: kind not in ("name", "str", "num") -
 src/statecharts/ecma.py condition false #1: m is None -> False
 src/statecharts/ecma.py condition false #1: m[1] in "ux" -> False
 src/statecharts/ecma.py condition false #1: name == "Math" and key == "PI" -> False
-src/statecharts/ecma.py condition false #1: name == "toString" and isinstance(v, (bool, int, float, dict)) and not -> False
 src/statecharts/ecma.py condition false #1: not -1 < n < length -> False
-src/statecharts/ecma.py condition false #1: not 2 <= base <= 36 -> False
 src/statecharts/ecma.py condition false #1: not args or args[0] is None -> False
 src/statecharts/ecma.py condition false #1: not callable(v) -> False
 src/statecharts/ecma.py condition false #1: not isinstance(a, simple) -> False
 src/statecharts/ecma.py condition false #1: not self.peek("}") -> False
+src/statecharts/ecma.py condition false #1: not text.isdigit() -> False
 src/statecharts/ecma.py condition false #1: obj is None -> False
-src/statecharts/ecma.py condition false #1: self.depth > MAX_DEPTH -> False
 src/statecharts/ecma.py condition false #1: text in _RESERVED -> False
 src/statecharts/ecma.py condition false #1: v is None -> False
 src/statecharts/ecma.py condition false #2: v is None -> False
 src/statecharts/ecma.py condition true #1: (name, key) in _STATIC -> True
-src/statecharts/ecma.py condition true #1: _is_number(a) and _is_number(b) or isinstance(a, str) and isinstance(b -> True
+src/statecharts/ecma.py condition true #1: _is_number(a) and _is_number(b) -> True
 src/statecharts/ecma.py condition true #1: isinstance(a, simple) != isinstance(b, simple) -> True
 src/statecharts/ecma.py condition true #1: isinstance(b, (list, tuple)) -> True
 src/statecharts/ecma.py condition true #1: isinstance(expr, str) -> True
-src/statecharts/ecma.py condition true #1: isinstance(obj, (bool, int, float)) -> True
-src/statecharts/ecma.py condition true #1: isinstance(obj, (list, tuple)) -> True
 src/statecharts/ecma.py condition true #1: isinstance(obj, str) -> True
 src/statecharts/ecma.py condition true #1: isinstance(v, (list, tuple)) -> True
-src/statecharts/ecma.py condition true #1: isinstance(v, dict) -> True
-src/statecharts/ecma.py condition true #1: isinstance(v, dict) and callable(v.get(name)) -> True
 src/statecharts/ecma.py condition true #1: len(links) > 1 and links[1][0] == "call" -> True
-src/statecharts/ecma.py condition true #1: name == "Math" and key in _MATH -> True
 src/statecharts/ecma.py condition true #1: name in self.variables -> True
 src/statecharts/ecma.py condition true #1: not callable(v) -> True
 src/statecharts/ecma.py condition true #1: text == "{" and kind == "op" -> True
 src/statecharts/ecma.py constant + 1 #1: 0 -> 1
+src/statecharts/ecma.py constant + 1 #1: 0 < len(name) <= 16 and name.isdigit() and name.isascii() and (name == -> 0 < len(name) <= 17 and name.isdigit() and name.isascii() and (name ==
 src/statecharts/ecma.py constant + 1 #1: 3 -> 4
 src/statecharts/ecma.py constant + 1 #1: 4 -> 5
 src/statecharts/ecma.py constant + 1 #1: MAX_DEPTH = 64 -> MAX_DEPTH = 65
 src/statecharts/ecma.py constant + 1 #1: _SPACE = " \t\n\r\v\f\u00a0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff" -> _SPACE = " \t\n\r\v\f\u00a0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff"
 src/statecharts/ecma.py constant + 1 #1: a = max(0, _integer(args[0] if args else None, 0, length)) -> a = max(0, _integer(args[0] if args else None, 1, length))
-src/statecharts/ecma.py constant + 1 #1: base = int(base) if isinstance(base, (int, float)) and base == base an -> base = int(base) if isinstance(base, (int, float)) and base == base an
 src/statecharts/ecma.py constant + 1 #1: base in (0, 16) and s[:2] in ("0x", "0X") -> base in (0, 17) and s[:2] in ("0x", "0X")
+src/statecharts/ecma.py constant + 1 #1: code = m[2] or m[3] or m[4] -> code = m[2] or m[3] or m[5]
 src/statecharts/ecma.py constant + 1 #1: code = m[2] or m[3] or m[4] -> code = m[2] or m[4] or m[4]
 src/statecharts/ecma.py constant + 1 #1: code = m[2] or m[3] or m[4] -> code = m[3] or m[3] or m[4]
-src/statecharts/ecma.py constant + 1 #1: i = _index(key, len(units) // 2) -> i = _index(key, len(units) // 3)
+src/statecharts/ecma.py constant + 1 #1: end = max(0, _integer(second, length, length)) -> end = max(1, _integer(second, length, length))
+src/statecharts/ecma.py constant + 1 #1: i % 2 and i != -1 -> i % 3 and i != -1
+src/statecharts/ecma.py constant + 1 #1: i = hay.find(needle, 2 * start) -> i = hay.find(needle, 3 * start)
+src/statecharts/ecma.py constant + 1 #1: i = hay.find(needle, i + 1) -> i = hay.find(needle, i + 2)
+src/statecharts/ecma.py constant + 1 #1: i = hay.rfind(needle, 0, i + len(needle) - 1) -> i = hay.rfind(needle, 0, i + len(needle) - 2)
+src/statecharts/ecma.py constant + 1 #1: i = hay.rfind(needle, 0, i + len(needle) - 1) -> i = hay.rfind(needle, 1, i + len(needle) - 1)
 src/statecharts/ecma.py constant + 1 #1: lambda x: math.sqrt(x) if x >= 0 else math.nan -> lambda x: math.sqrt(x) if x >= 1 else math.nan
+src/statecharts/ecma.py constant + 1 #1: len(digits) * math.log2(base) > 1100 -> len(digits) * math.log2(base) > 1101
+src/statecharts/ecma.py constant + 1 #1: len(text) > 1 and text[0] == "0" and text[1].isdigit() -> len(text) > 2 and text[0] == "0" and text[1].isdigit()
 src/statecharts/ecma.py constant + 1 #1: level > 6 -> level > 7
+src/statecharts/ecma.py constant + 1 #1: limit = 2 ** 32 - 1 if second is None else _uint32(second) -> limit = 2 ** 32 - 2 if second is None else _uint32(second)
+src/statecharts/ecma.py constant + 1 #1: limit = 2 ** 32 - 1 if second is None else _uint32(second) -> limit = 2 ** 33 - 1 if second is None else _uint32(second)
+src/statecharts/ecma.py constant + 1 #1: limit = 2 ** 32 - 1 if second is None else _uint32(second) -> limit = 3 ** 32 - 1 if second is None else _uint32(second)
 src/statecharts/ecma.py constant + 1 #1: lru_cache(maxsize=1024) -> lru_cache(maxsize=1025)
 src/statecharts/ecma.py constant + 1 #1: mantissa = text[0] + ("." + text[1:] if len(text) > 1 else "") -> mantissa = text[0] + ("." + text[1:] if len(text) > 2 else "")
 src/statecharts/ecma.py constant + 1 #1: mantissa = text[0] + ("." + text[1:] if len(text) > 1 else "") -> mantissa = text[0] + ("." + text[2:] if len(text) > 1 else "")
 src/statecharts/ecma.py constant + 1 #1: n = 0 if n != n else n -> n = 1 if n != n else n
 src/statecharts/ecma.py constant + 1 #1: n = to_number(args[0] if args else 0) -> n = to_number(args[0] if args else 1)
 src/statecharts/ecma.py constant + 1 #1: not -1 < n < length -> not -2 < n < length
-src/statecharts/ecma.py constant + 1 #1: not 2 <= base <= 36 -> not 2 <= base <= 37
-src/statecharts/ecma.py constant + 1 #1: not 2 <= base <= 36 -> not 3 <= base <= 36
 src/statecharts/ecma.py constant + 1 #1: ops = ops[1:] -> ops = ops[2:]
+src/statecharts/ecma.py constant + 1 #1: range(0, min(len(units), 2 * limit), 2) -> range(0, min(len(units), 3 * limit), 2)
 src/statecharts/ecma.py constant + 1 #1: return "Infinity" if x > 0 else "-Infinity" -> return "Infinity" if x > 1 else "-Infinity"
 src/statecharts/ecma.py constant + 1 #1: return 0 if n != n else int(max(-length, min(length, n))) -> return 1 if n != n else int(max(-length, min(length, n)))
-src/statecharts/ecma.py constant + 1 #1: return None if i is None else _text(units[2 * i:2 * i + 2]) -> return None if i is None else _text(units[2 * i:2 * i + 3])
+src/statecharts/ecma.py constant + 1 #1: return 0 if n != n or n in (math.inf, -math.inf) else int(n) % 2 ** 32 -> return 0 if n != n or n in (math.inf, -math.inf) else int(n) % 2 ** 33
+src/statecharts/ecma.py constant + 1 #1: return 0 if n != n or n in (math.inf, -math.inf) else int(n) % 2 ** 32 -> return 0 if n != n or n in (math.inf, -math.inf) else int(n) % 3 ** 32
+src/statecharts/ecma.py constant + 1 #1: return 2 * end >= len(needle) and units[2 * end - len(needle):2 * end] -> return 3 * end >= len(needle) and units[2 * end - len(needle):2 * end]
 src/statecharts/ecma.py constant + 1 #1: return None if i is None else _text(units[2 * i:2 * i + 2]) -> return None if i is None else _text(units[2 * i:3 * i + 2])
-src/statecharts/ecma.py constant + 1 #1: return None if i is None else _text(units[2 * i:2 * i + 2]) -> return None if i is None else _text(units[3 * i:2 * i + 2])
-src/statecharts/ecma.py constant + 1 #1: return _STATIC[name, key](*args[:1]), 2 -> return _STATIC[name, key](*args[:1]), 3
 src/statecharts/ecma.py constant + 1 #1: return _STATIC[name, key](*args[:1]), 2 -> return _STATIC[name, key](*args[:2]), 2
-src/statecharts/ecma.py constant + 1 #1: return at if at < 0 else len(_units(s[:at])) // 2 -> return at if at < 0 else len(_units(s[:at])) // 3
-src/statecharts/ecma.py constant + 1 #1: return at if at < 0 else len(_units(s[:at])) // 2 -> return at if at < 1 else len(_units(s[:at])) // 2
 src/statecharts/ecma.py constant + 1 #1: return bool(args) and to_string(args[0]) in v -> return bool(args) and to_string(args[1]) in v
 src/statecharts/ecma.py constant + 1 #1: return bool(f(*map(to_string, args[:1]))) if name == "In" else f(*args -> return bool(f(*map(to_string, args[:1]))) if name == "In" else f(*args
 src/statecharts/ecma.py constant + 1 #1: return bool(f(*map(to_string, args[:1]))) if name == "In" else f(*args -> return bool(f(*map(to_string, args[:2]))) if name == "In" else f(*args
 src/statecharts/ecma.py constant + 1 #1: return chr(int(code, 16)) -> return chr(int(code, 17))
+src/statecharts/ecma.py constant + 1 #1: return chr(int(m[5], 8)) -> return chr(int(m[5], 9))
 src/statecharts/ecma.py constant + 1 #1: return math.copysign(math.inf, x) * math.copysign(1, y) if y == 0 else -> return math.copysign(math.inf, x) * math.copysign(2, y) if y == 0 else
 src/statecharts/ecma.py constant + 1 #1: return math.inf if x > 0 else -math.inf -> return math.inf if x > 1 else -math.inf
 src/statecharts/ecma.py constant + 1 #1: return math.pi, 1 -> return math.pi, 2
+src/statecharts/ecma.py constant + 1 #1: return n - 2 ** 32 if n >= 2 ** 31 else n -> return n - 2 ** 32 if n >= 2 ** 32 else n
+src/statecharts/ecma.py constant + 1 #1: return n - 2 ** 32 if n >= 2 ** 31 else n -> return n - 2 ** 32 if n >= 3 ** 31 else n
+src/statecharts/ecma.py constant + 1 #1: return n - 2 ** 32 if n >= 2 ** 31 else n -> return n - 2 ** 33 if n >= 2 ** 31 else n
+src/statecharts/ecma.py constant + 1 #1: return n - 2 ** 32 if n >= 2 ** 31 else n -> return n - 3 ** 32 if n >= 2 ** 31 else n
 src/statecharts/ecma.py constant + 1 #1: return x, math.copysign(1, x) -> return x, math.copysign(2, x)
 src/statecharts/ecma.py constant + 1 #1: self.depth += 1 -> self.depth += 2
 src/statecharts/ecma.py constant + 1 #1: self.depth -= 1 -> self.depth -= 2
 src/statecharts/ecma.py constant + 1 #1: sign = -1 if s[:1] == "-" else 1 -> sign = -1 if s[:1] == "-" else 2
 src/statecharts/ecma.py constant + 1 #1: sign = -1 if s[:1] == "-" else 1 -> sign = -2 if s[:1] == "-" else 1
+src/statecharts/ecma.py constant + 1 #1: start = length if n != n else max(0, _integer(n, length, length)) -> start = length if n != n else max(1, _integer(n, length, length))
 src/statecharts/ecma.py constant + 1 #1: x.is_integer() and abs(x) <= 2 ** 53 and not (x == 0 and math.copysign -> x.is_integer() and abs(x) <= 2 ** 53 and not (x == 0 and math.copysign
 src/statecharts/ecma.py constant + 1 #1: x.is_integer() and abs(x) <= 2 ** 53 and not (x == 0 and math.copysign -> x.is_integer() and abs(x) <= 2 ** 54 and not (x == 0 and math.copysign
 src/statecharts/ecma.py constant + 1 #1: x.is_integer() and abs(x) <= 2 ** 53 and not (x == 0 and math.copysign -> x.is_integer() and abs(x) <= 3 ** 53 and not (x == 0 and math.copysign
@@ -343,6 +347,9 @@ src/statecharts/ecma.py constant + 1 #2: 3 -> 4
 src/statecharts/ecma.py constant + 1 #2: 4 -> 5
 src/statecharts/ecma.py constant + 1 #2: 5 -> 6
 src/statecharts/ecma.py constant + 1 #2: _SPACE = " \t\n\r\v\f\u00a0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff" -> _SPACE = " \t\n\r\v\f\u00a0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff"
+src/statecharts/ecma.py constant + 1 #2: i % 2 and i != -1 -> i % 2 and i != -2
+src/statecharts/ecma.py constant + 1 #2: i % 2 and i != -1 -> i % 3 and i != -1
+src/statecharts/ecma.py constant + 1 #2: return -1 if i < 0 else i // 2 -> return -2 if i < 0 else i // 2
 src/statecharts/ecma.py constant + 1 #2: return _number(_MATH[key](*(numbers if key in ("min", "max") else (num -> return _number(_MATH[key](*(numbers if key in ("min", "max") else (num
 src/statecharts/ecma.py constant + 1 #2: return bool(f(*map(to_string, args[:1]))) if name == "In" else f(*args -> return bool(f(*map(to_string, args[:1]))) if name == "In" else f(*args
 src/statecharts/ecma.py constant + 1 #2: x.is_integer() and abs(x) <= 2 ** 53 and not (x == 0 and math.copysign -> x.is_integer() and abs(x) <= 2 ** 53 and not (x == 0 and math.copysign
@@ -355,19 +362,16 @@ src/statecharts/ecma.py drop call #2: self.expect(",") -> pass
 src/statecharts/ecma.py drop not #1: not callable(v) -> (callable(v))
 src/statecharts/ecma.py drop not #1: not isinstance(a, (int, float, str)) -> (isinstance(a, (int, float, str)))
 src/statecharts/ecma.py drop not #1: not isinstance(b, (int, float, str)) -> (isinstance(b, (int, float, str)))
-src/statecharts/ecma.py drop not #2: not args -> (args)
+src/statecharts/ecma.py drop not #2: not isinstance(k, str) -> (isinstance(k, str))
 src/statecharts/ecma.py return None #1: return "[object Object]" -> return
 src/statecharts/ecma.py return None #1: return "undefined" -> return
-src/statecharts/ecma.py return None #1: return None if i is None else _text(units[2 * i:2 * i + 2]) -> return
-src/statecharts/ecma.py return None #1: return _STATIC[name, key](*args[:1]), 2 -> return
 src/statecharts/ecma.py return None #1: return bool(args) and to_string(args[0]) in v -> return
 src/statecharts/ecma.py return None #1: return chr(int(code, 16)) -> return
 src/statecharts/ecma.py return None #1: return expr -> return
+src/statecharts/ecma.py return None #1: return math.inf if x > 0 else -math.inf -> return
 src/statecharts/ecma.py return None #1: return math.pi, 1 -> return
-src/statecharts/ecma.py return None #1: return to_string(v) -> return
 src/statecharts/ecma.py return None #1: return v[name](*args) -> return
 src/statecharts/ecma.py return None #2: return a == b -> return
-src/statecharts/ecma.py return None #3: return math.nan -> return
 src/statecharts/elements.py flip bool #10: dataclass(frozen=True) -> dataclass(frozen=False)
 src/statecharts/elements.py flip bool #11: dataclass(frozen=True) -> dataclass(frozen=False)
 src/statecharts/elements.py flip bool #12: dataclass(frozen=True) -> dataclass(frozen=False)
