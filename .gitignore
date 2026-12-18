@@ -8,3 +8,4 @@ dist/
 claims-data/
 claim_tests/
 .claude/worktrees/
+survivors-*.txt
