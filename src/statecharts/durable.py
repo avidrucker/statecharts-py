@@ -86,6 +86,7 @@ import json
 import logging
 import math
 import sqlite3
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Dict, List, Optional
@@ -270,7 +271,7 @@ class SqliteStore:
         # documented multi-process use (SCP-C-022).
         self.conn.execute("PRAGMA busy_timeout=5000")
         if path != ":memory:":
-            self.conn.execute("PRAGMA journal_mode=WAL")  # durability + concurrent readers
+            self._use_wal()  # durability + concurrent readers
         self.conn.executescript(_SCHEMA)
         # Migrate a pre-existing timers table that lacks the `attempts` column
         # (CREATE TABLE IF NOT EXISTS won't add a column to an existing table). Guard against
@@ -292,6 +293,19 @@ class SqliteStore:
         self.clock = clock or WallClock()
         self._depth = 0  # >0 while inside atomic(): per-call commits are deferred
         self._sp = 0     # savepoint nesting counter (unique names)
+
+    def _use_wal(self, wait: float = 5.0) -> None:
+        """This change doesn't always heed ``busy_timeout``: if another process holds the write lock,
+        it fails at once. So workers that open a new file at the same moment would crash."""
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                self.conn.execute("PRAGMA journal_mode=WAL")
+                return
+            except sqlite3.OperationalError as exc:
+                if "locked" not in str(exc) or time.monotonic() > deadline:
+                    raise
+                time.sleep(0.005)
 
     def close(self) -> None:
         self.conn.close()

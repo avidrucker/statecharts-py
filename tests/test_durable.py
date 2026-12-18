@@ -1075,3 +1075,41 @@ def test_durable_duplicate_attempts_alter_is_the_guarded_error():
     finally:
         if os.path.exists(path):
             os.remove(path)
+
+
+def _open_while_locked(lock):
+    """Another process has just created the file and is busy with it for a moment."""
+    import sqlite3
+    import tempfile
+    import threading
+
+    with tempfile.TemporaryDirectory() as d:
+        path, result = os.path.join(d, "db"), []
+        other = sqlite3.connect(path, isolation_level=None)
+        other.execute("CREATE TABLE other (x)")
+        other.execute(f"BEGIN {lock}")
+
+        def open_store():
+            try:
+                SqliteStore(path).close()
+                result.append("opened")
+            except Exception as exc:
+                result.append(exc)
+        t = threading.Thread(target=open_store)
+        t.start()
+        t.join(0.2)
+        early = list(result)
+        other.execute("COMMIT")
+        t.join(10)
+        other.close()
+        assert (early, result) == ([], ["opened"]), "it didn't wait"
+
+
+def test_control_opening_waits_for_an_exclusive_lock():
+    """SQLite itself waits for this one."""
+    _open_while_locked("EXCLUSIVE")
+
+
+def test_prove_opening_waits_for_a_write_lock():
+    """For this one it doesn't, when the file changes to write-ahead logging."""
+    _open_while_locked("IMMEDIATE")
