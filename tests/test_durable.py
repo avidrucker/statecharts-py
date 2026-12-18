@@ -57,7 +57,7 @@ def test_durable_survives_restart():
         rt2 = DurableRuntime(store2, reg)
         assert "waiting" in rt2.load("job").configuration  # state persisted across restart
         rt2.tick()  # the delayed timeout (persisted) is delivered
-        assert "done" in rt2.load("job").configuration
+        assert rt2.load("job").final_state == "done"
         assert not rt2.load("job").running
         store2.close()
     finally:
@@ -788,9 +788,9 @@ def test_durable_same_session_later_event_waits_for_a_failing_earlier_one():
         store.clock.advance(10_000.0)
         rt.tick()
 
-    assert "c" in rt.load("s1").configuration, (
+    assert rt.load("s1").final_state == "c", (
         "later same-session event must wait for the failing earlier one; "
-        f"got {sorted(rt.load('s1').configuration)}"
+        f"got {rt.load('s1').final_state}"
     )
     assert store.next_due() is None, "both events eventually drained"
     store.close()
@@ -816,9 +816,9 @@ def test_durable_sibling_inside_backoff_window_does_not_overtake():
         store.clock.advance(10_000.0)
         rt.tick()
 
-    assert "c" in rt.load("s1").configuration, (
+    assert rt.load("s1").final_state == "c", (
         "a sibling due inside the backoff window must not overtake the failing head; "
-        f"got {sorted(rt.load('s1').configuration)}"
+        f"got {rt.load('s1').final_state}"
     )
     assert store.next_due() is None
     store.close()
@@ -845,9 +845,9 @@ def test_durable_due_order_beats_id_order_across_a_failure():
         store.clock.advance(10_000.0)
         rt.tick()
 
-    assert "c" in rt.load("s1").configuration, (
+    assert rt.load("s1").final_state == "c", (
         "delivery must follow (due, id) schedule order across a failure, not raw id order; "
-        f"got {sorted(rt.load('s1').configuration)}"
+        f"got {rt.load('s1').final_state}"
     )
     assert store.next_due() is None
     store.close()

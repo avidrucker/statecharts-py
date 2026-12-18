@@ -62,6 +62,6 @@ def test_async_run_returns_when_machine_finishes():
         s = AsyncSession(chart)
         wm = await asyncio.wait_for(s.run(), timeout=1.0)
         assert not wm.running
-        assert "fin" in wm.configuration
+        assert wm.final_state == "fin"
 
     run(scenario())

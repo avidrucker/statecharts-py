@@ -64,11 +64,11 @@ def test_top_level_final_stops_machine():
     s = Session(chart)
     assert s.running
     s.send("finish")
-    assert s.in_state("done")
+    assert s.wm.final_state == "done"
     assert not s.running
     # further events are ignored
     s.send("anything")
-    assert s.in_state("done")
+    assert s.wm.final_state == "done" and not s.configuration
 
 
 def test_done_state_event_for_compound():

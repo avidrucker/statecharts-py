@@ -22,7 +22,7 @@ def test_native_invoke_child_completes_at_startup():
     )
     # Session.__init__ must drain the events the child emitted during initialize().
     s = Session(parent)
-    assert s.in_state("finished")
+    assert s.wm.final_state == "finished"
     assert s.data.get("heard") is True
 
 

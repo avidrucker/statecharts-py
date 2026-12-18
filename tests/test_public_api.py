@@ -137,7 +137,7 @@ def test_an_async_session_uses_the_given_environment():
         await asyncio.wait_for(s.run(), 2)
         return s
     s = asyncio.run(go())
-    assert s.env is env and s.configuration == {"z"}
+    assert s.env is env and s.wm.final_state == "z"
 
 
 # ---------------------------------------------------------------- SCXML
