@@ -666,3 +666,42 @@ def test_prove_pg_two_claims_at_the_same_moment(store, rt, clock):
     finally:
         other.close()
         admin.close()
+
+
+def _attempts_in_one_tick(delivery_takes: float) -> int:
+    """Fail deliveries that take `delivery_takes` s, with a 10 s lease. How often does one
+    tick try the event?"""
+    if not _PG_OK:
+        return _skip("Postgres unavailable")
+    schema = _new_schema()
+    store = PostgresStore(DSN, clock=ManualClock(), schema=schema)
+    try:
+        rt = PostgresRuntime(store, ChartRegistry().register("c", flow_chart()))
+        rt.start("c", "s")
+        rt.enqueue("s", "next")
+        tries = []
+
+        def slow_failure(sid, ev):
+            tries.append(store.clock.now())
+            store.clock.advance(delivery_takes)
+            raise RuntimeError("down")
+
+        rt._deliver = slow_failure
+        rt.tick(lease=10.0)
+        return len(tries)
+    finally:
+        store.close()
+        _drop(schema)
+
+
+def test_pg_quick_failure_waits_out_the_lease():
+    """Control: a failure that takes 5 s, within the 10 s lease, is tried once per tick."""
+    n = _attempts_in_one_tick(5.0)
+    assert n in (None, 1), n
+
+
+def test_pg_lease_after_a_failure_counts_from_the_failure():
+    """A failure that takes longer than the lease still waits a whole lease before the retry.
+    Counting from the claim, all five attempts went in one tick and the event was given up."""
+    n = _attempts_in_one_tick(25.0)
+    assert n in (None, 1), n

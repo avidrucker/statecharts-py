@@ -791,7 +791,7 @@ class DurableRuntime:
                     except StoreError:
                         raise  # infrastructure: bubble to the handler below (rolls back atomic())
                     except Exception as exc:  # noqa: BLE001 — poison (handler / data / unknown)
-                        self._park_or_backoff(row, session_id, t, exc)
+                        self._park_or_backoff(row, session_id, self._failed_at(t, now), exc)
                         continue
                 # Count only AFTER atomic() has committed: a COMMIT-boundary StoreError raises
                 # here (out of the `with`), skips this, and is caught below — so a not-yet-
@@ -808,6 +808,11 @@ class DurableRuntime:
                 logger.warning("durable: store unavailable, will retry on the next tick: %s", exc)
                 break
         return delivered
+
+    def _failed_at(self, t: float, now: Optional[float]) -> float:
+        """When a delivery that began at ``t`` failed. Its retry waits from then, so a slow
+        failure still gets its whole pause. A caller that passes ``now`` keeps time itself."""
+        return t if now is not None else max(t, self.store.clock.now())
 
     def _park_or_backoff(self, row, session_id: str, t: float, exc: Exception) -> None:
         """A handler (poison) failure: gate the session for a spaced retry, or dead-letter the

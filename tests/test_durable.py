@@ -1113,3 +1113,32 @@ def test_control_opening_waits_for_an_exclusive_lock():
 def test_prove_opening_waits_for_a_write_lock():
     """For this one it doesn't, when the file changes to write-ahead logging."""
     _open_while_locked("IMMEDIATE")
+
+
+def _retry_after(delivery_takes: float):
+    """Fail one delivery that takes `delivery_takes` seconds; return (time it failed, next_due)."""
+    store = SqliteStore(":memory:", clock=ManualClock())
+    rt = DurableRuntime(store, ChartRegistry().register("c", _poison_chart()))
+    rt.start("c", "s")
+    rt.enqueue("s", "go")
+
+    def slow_failure(sid, ev):
+        store.clock.advance(delivery_takes)
+        raise RuntimeError("down")
+
+    rt._deliver = slow_failure
+    rt.tick()
+    result = (store.clock.now(), store.next_due())
+    store.close()
+    return result
+
+
+def test_durable_quick_failure_waits_the_backoff():
+    """Control: a failure that takes no time is retried BACKOFF_BASE_S (1 s) later."""
+    assert _retry_after(0.0) == (0.0, 1.0)
+
+
+def test_durable_backoff_counts_from_the_failure():
+    """A failure 5 s into its delivery is retried 1 s after it failed, not 1 s after it began
+    (which would be at once)."""
+    assert _retry_after(5.0) == (5.0, 6.0)
