@@ -15,7 +15,8 @@ sample is picked with a seed. The test suite's own randomness is pinned too
     python3 scripts/mutate.py --list               # just list the bugs
     python3 scripts/mutate.py --update-baseline    # accept the current survivors
 
-A bug "survives" when the whole suite still passes with it. The survivors of the last full
+A bug "survives" when the whole suite still passes with it, and every W3C conformance test
+(tests/w3c) ends as it does without the bug: PASS, FAIL, SKIP or ERROR alike. The survivors of the last full
 run are in scripts/mutation-baseline.txt. A run reports the survivors that are new and the
 ones that are now caught, and exits with 3 if there are new ones (2 if the suite fails without
 any bug; other codes are crashes). Survivors are named by
@@ -159,14 +160,34 @@ def _env():
     return env
 
 
-def _suite(cwd, timeout):
+#: Prints each W3C test's name and how it ended, one per line.
+_W3C = ("import contextlib, io, os, sys; sys.path.insert(0, os.path.join('tests', 'w3c')); import runner\n"
+        "with contextlib.redirect_stdout(io.StringIO()): results = runner.run_all()\n"
+        "print('\\n'.join(f'{r.name} {r.status}' for r in results))")
+
+
+def _w3c(cwd, timeout):
+    """Each W3C test's result, or "timeout"."""
+    try:
+        r = subprocess.run([sys.executable, "-c", _W3C], cwd=cwd, env=_env(), capture_output=True,
+                           timeout=timeout, text=True)
+        return r.stdout if r.returncode == 0 else f"exit {r.returncode}"
+    except subprocess.TimeoutExpired:
+        return "timeout"
+
+
+def _suite(cwd, timeout, w3c=None):
+    """0 when the tests pass and, if ``w3c`` is given, every W3C test ends as in ``w3c``."""
     cmd = [sys.executable, "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider", "-p", "no:randomly",
            "tests"]
     try:
         r = subprocess.run(cmd, cwd=cwd, env=_env(), capture_output=True, timeout=timeout)
-        return r.returncode
     except subprocess.TimeoutExpired:
         return "timeout"
+    if r.returncode != 0 or w3c is None:
+        return r.returncode
+    got = _w3c(cwd, timeout)
+    return 0 if got == w3c else ("timeout" if got == "timeout" else "w3c")
 
 
 def main():
@@ -206,6 +227,10 @@ def main():
               "  PYTHONPATH=src python3 -m pytest -x -q tests", file=sys.stderr)
         return 2
     timeout = 3 * (time.time() - started) + 10
+    w3c = _w3c(workdirs[0], timeout)
+    if w3c == "timeout" or w3c.startswith("exit "):
+        print(f"The W3C runner fails without any planted bug: {w3c}", file=sys.stderr)
+        return 2
     print(f"{len(todo)} bugs, {a.jobs} at a time, {timeout:.0f} s each at most", file=sys.stderr)
 
     free = list(workdirs)
@@ -219,7 +244,7 @@ def main():
             original = open(path, encoding="utf-8").read()
             open(path, "w", encoding="utf-8").write(new)
             try:
-                results[key] = _suite(d, timeout)
+                results[key] = _suite(d, timeout, w3c)
             finally:
                 open(path, "w", encoding="utf-8").write(original)
         finally:
@@ -241,7 +266,8 @@ def main():
             f.writelines(k + "\n" for k in survivors)
     caught = len(todo) - len(survivors)
     print(f"\n{caught} of {len(todo)} bugs caught ({100 * caught / max(1, len(todo)):.1f}%), "
-          f"{sum(r == 'timeout' for r in results.values())} of them by a timeout")
+          f"{sum(r == 'timeout' for r in results.values())} of them by a timeout, "
+          f"{sum(r == 'w3c' for r in results.values())} only by a W3C test")
 
     old = set()
     if os.path.exists(BASELINE):

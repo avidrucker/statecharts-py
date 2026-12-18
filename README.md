@@ -179,7 +179,8 @@ python3 scripts/mutate.py          # mutation testing (needs pytest; see below)
 
 ### Mutation testing
 
-`scripts/mutate.py` plants one small bug at a time in `src/` and checks that a test fails. The same code always gives
+`scripts/mutate.py` plants one small bug at a time in `src/` and checks that a test fails, or that a W3C conformance
+test ends differently (a bug that turns a FAIL into a PASS counts too). The same code always gives
 the same bugs (2,447 now), in the same order, and the suite's own randomness is pinned. `--sample 200 --seed 7` tests
 a seeded sample, `--files ecma.py` one file and `--shard 2/8` a fixed part. The bugs that no test catches yet are listed
 in `scripts/mutation-baseline.txt`, and a run reports any that are new. Everything takes about 3.5 hours on two cores,
