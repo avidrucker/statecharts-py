@@ -76,9 +76,11 @@ def run_case(path: str, step_limit: int = 2000) -> Result:
     except Exception as exc:  # noqa: BLE001
         return Result(name, "ERROR", f"run: {type(exc).__name__}: {exc}")
 
-    if "pass" in wm.configuration:
+    # An ended session is in no state; final_state names the top-level <final> that ended it.
+    reached = set(wm.configuration) | {wm.final_state}
+    if "pass" in reached:
         return Result(name, "PASS")
-    if "fail" in wm.configuration:
+    if "fail" in reached:
         return Result(name, "FAIL")
     return Result(name, "INCOMPLETE", f"config={sorted(wm.configuration)} running={wm.running}")
 
