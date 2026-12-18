@@ -11,30 +11,23 @@ src/statecharts/aio.py drop not #1: not self.wm.running -> (self.wm.running)
 src/statecharts/aio.py return None #1: return dict(self.wm.datamodel) -> return
 src/statecharts/aio.py return None #1: return self.wm.running -> return
 src/statecharts/algorithm.py and/or #1: delay and delay > 0 -> (delay or delay > 0)
-src/statecharts/algorithm.py and/or #1: grandparent is not None and c.is_parallel(grandparent) -> (grandparent is not None or c.is_parallel(grandparent))
 src/statecharts/algorithm.py and/or #1: isinstance(whole, list) and isinstance(step, int) and step < len(whole -> (isinstance(whole, list) or isinstance(step, int) or step < len(whole)
 src/statecharts/algorithm.py and/or #1: item.label or "log" -> (item.label and 'log')
 src/statecharts/algorithm.py and/or #1: root != item.location and not run.declares(item.location) -> (root != item.location or not run.declares(item.location))
 src/statecharts/algorithm.py and/or #2: delay and delay > 0 -> (delay or delay > 0)
 src/statecharts/algorithm.py compare #1: delay > 0 -> (delay >= 0)
 src/statecharts/algorithm.py compare #1: i >= 0 -> (i > 0)
-src/statecharts/algorithm.py compare #1: item.type_expr is None -> (item.type_expr is not None)
 src/statecharts/algorithm.py compare #1: len(transitions) > 1 -> (len(transitions) >= 1)
 src/statecharts/algorithm.py compare #1: run.settle_iterations > MAX_SETTLE_ITERATIONS -> (run.settle_iterations >= MAX_SETTLE_ITERATIONS)
 src/statecharts/algorithm.py compare #1: step < len(whole) -> (step <= len(whole))
-src/statecharts/algorithm.py compare #1: t.type == "internal" -> (t.type != 'internal')
 src/statecharts/algorithm.py compare #2: delay > 0 -> (delay >= 0)
 src/statecharts/algorithm.py condition false #1: b -> False
 src/statecharts/algorithm.py condition false #1: c.is_history(tid) -> False
-src/statecharts/algorithm.py condition false #1: default -> False
 src/statecharts/algorithm.py condition false #1: domain is None -> False
-src/statecharts/algorithm.py condition false #1: ev.invokeid and ev.invokeid in run.invocations -> False
 src/statecharts/algorithm.py condition false #1: hasattr(model, "declares") -> False
 src/statecharts/algorithm.py condition false #1: hv -> False
-src/statecharts/algorithm.py condition false #1: isinstance(item, Log) -> False
 src/statecharts/algorithm.py condition false #1: isinstance(ops, (AssignOp, DeleteOp)) -> False
 src/statecharts/algorithm.py condition false #1: isinstance(spec, (int, float)) -> False
-src/statecharts/algorithm.py condition false #1: item.delay_expr is not None -> False
 src/statecharts/algorithm.py condition false #1: m is None -> False
 src/statecharts/algorithm.py condition false #1: node.donedata is None -> False
 src/statecharts/algorithm.py condition false #1: not et.transition.target -> False
@@ -42,38 +35,26 @@ src/statecharts/algorithm.py condition false #1: not isinstance(array, (list, tu
 src/statecharts/algorithm.py condition false #1: not run.running -> False
 src/statecharts/algorithm.py condition false #1: not tstates -> False
 src/statecharts/algorithm.py condition false #1: not wm.initialized -> False
-src/statecharts/algorithm.py condition false #1: parent_q is None -> False
 src/statecharts/algorithm.py condition false #1: root.startswith("_") -> False
-src/statecharts/algorithm.py condition false #1: send_type not in (None, "", "scxml", _SCXML_PROCESSOR) -> False
-src/statecharts/algorithm.py condition false #1: sid in default_hist -> False
 src/statecharts/algorithm.py condition false #1: spec is None -> False
-src/statecharts/algorithm.py condition false #1: t.type == "internal" and c.is_compound(et.source) and all( c.is_descen -> False
-src/statecharts/algorithm.py condition false #2: c.is_parallel(sid) -> False
-src/statecharts/algorithm.py condition false #2: found -> False
 src/statecharts/algorithm.py condition false #2: not node.datamodel -> False
 src/statecharts/algorithm.py condition true #1: b -> True
 src/statecharts/algorithm.py condition true #1: c.is_history(child.id) -> True
 src/statecharts/algorithm.py condition true #1: c.is_parallel(sid) -> True
 src/statecharts/algorithm.py condition true #1: callable(item) -> True
 src/statecharts/algorithm.py condition true #1: callable(spec) -> True
-src/statecharts/algorithm.py condition true #1: child.history_type == "deep" -> True
 src/statecharts/algorithm.py condition true #1: default -> True
 src/statecharts/algorithm.py condition true #1: domain is not None -> True
 src/statecharts/algorithm.py condition true #1: enabled -> True
 src/statecharts/algorithm.py condition true #1: et.transition.target -> True
-src/statecharts/algorithm.py condition true #1: grandparent is not None and c.is_parallel(grandparent) -> True
 src/statecharts/algorithm.py condition true #1: isinstance(whole, list) and isinstance(step, int) and step < len(whole -> True
 src/statecharts/algorithm.py condition true #1: len(transitions) > 1 -> True
 src/statecharts/algorithm.py condition true #1: not any(c.is_descendant(s, child) for s in to_enter) -> True
 src/statecharts/algorithm.py condition true #1: not run.declares(loc) -> True
-src/statecharts/algorithm.py condition true #1: run.declares(loc) -> True
 src/statecharts/algorithm.py condition true #1: s not in seen -> True
 src/statecharts/algorithm.py condition true #1: s.endswith("s") -> True
-src/statecharts/algorithm.py condition true #1: sid in default_entry -> True
 src/statecharts/algorithm.py condition true #1: v.env is None -> True
-src/statecharts/algorithm.py condition true #2: c.is_compound(sid) -> True
 src/statecharts/algorithm.py condition true #2: enabled -> True
-src/statecharts/algorithm.py condition true #2: et not in enabled -> True
 src/statecharts/algorithm.py constant + 1 #1: MAX_SETTLE_ITERATIONS = 100_000 -> MAX_SETTLE_ITERATIONS = 100001
 src/statecharts/algorithm.py constant + 1 #1: delay and delay > 0 -> delay and delay > 1
 src/statecharts/algorithm.py constant + 1 #1: env.event_queue.send(ev, delay=delay if delay and delay > 0 else 0, se -> env.event_queue.send(ev, delay=delay if delay and delay > 1 else 0, se
@@ -81,25 +62,14 @@ src/statecharts/algorithm.py constant + 1 #1: i >= 0 -> i >= 1
 src/statecharts/algorithm.py constant + 1 #1: run.settle_iterations += 1 -> run.settle_iterations += 2
 src/statecharts/algorithm.py constant + 1 #1: self.settle_iterations = 0 -> self.settle_iterations = 1
 src/statecharts/algorithm.py drop call #1: _add_ancestor_states(run, s, parent, to_enter, default_entry, default_ -> pass
-src/statecharts/algorithm.py drop call #1: _add_ancestor_states(run, s, sid, to_enter, default_entry, default_his -> pass
 src/statecharts/algorithm.py drop call #1: _logger.debug("[%s] %s", label, _ev(run, item.expr)) -> pass
-src/statecharts/algorithm.py drop call #1: _raise_error(run, "error.communication") -> pass
-src/statecharts/algorithm.py drop call #1: _run_block(run, default_hist[sid]) -> pass
-src/statecharts/algorithm.py drop call #1: _run_block(run, run.invocations[ev.invokeid].finalize) -> pass
 src/statecharts/algorithm.py drop call #1: b.discard(i2) -> pass
 src/statecharts/algorithm.py drop call #1: run.exited_invocations.clear() -> pass
 src/statecharts/algorithm.py drop call #1: seen.add(s) -> pass
 src/statecharts/algorithm.py drop call #1: super().__init__(message) -> pass
-src/statecharts/algorithm.py drop call #2: _add_ancestor_states(run, s, parent, to_enter, default_entry, default_ -> pass
-src/statecharts/algorithm.py drop call #2: _raise_error(run) -> pass
-src/statecharts/algorithm.py drop call #2: add(s) -> pass
 src/statecharts/algorithm.py drop call #2: run.states_to_invoke.clear() -> pass
-src/statecharts/algorithm.py drop call #3: _raise_error(run) -> pass
 src/statecharts/algorithm.py flip bool #1: self.running = False -> self.running = True
-src/statecharts/algorithm.py flip bool #2: found = True -> found = False
 src/statecharts/algorithm.py return None #1: return False -> return
-src/statecharts/algorithm.py return None #1: return all(_is_in_final_state(run, ch) for ch in c.child_state_ids(sid -> return
-src/statecharts/algorithm.py return None #1: return et.source -> return
 src/statecharts/algorithm.py return None #1: return int(float(s)) -> return
 src/statecharts/algorithm.py return None #1: return {} -> return
 src/statecharts/algorithm.py return None #2: return False -> return

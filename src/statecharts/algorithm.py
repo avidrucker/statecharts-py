@@ -74,6 +74,7 @@ class _Run:
             self.datamodel: dict = {}
             self.history_value = {}
             self.running = False
+            self.final_state: Optional[str] = None
             self.dm_initialized: Set[str] = set()
             self.invocations: dict = {}
         else:
@@ -81,6 +82,7 @@ class _Run:
             self.datamodel = dict(wm.datamodel)
             self.history_value = {k: set(v) for k, v in wm.history_value.items()}
             self.running = wm.running
+            self.final_state = wm.final_state
             self.dm_initialized = set(wm.dm_initialized)
             # Copies, because stepping a child replaces its memory, and `wm` must not change.
             self.invocations = {k: replace(v) for k, v in wm.invocations.items()}
@@ -136,6 +138,7 @@ class _Run:
             initialized=True,
             dm_initialized=frozenset(self.dm_initialized),
             invocations=dict(self.invocations),
+            final_state=self.final_state,
         )
 
 
@@ -182,16 +185,18 @@ def initialize(env: Environment, initial: Optional[dict] = None) -> WorkingMemor
 
 
 def _exit_interpreter(run: _Run) -> None:
-    """SCXML exitInterpreter: on termination, run the onexit handlers of remaining
-    active states in reverse document order.
-
-    Deviation: we keep the final configuration intact (rather than emptying it) so
-    callers can still inspect which final state was reached."""
+    """SCXML exitInterpreter: on termination, leave every active state in reverse document
+    order, running its onexit handlers, as fulcrologic/statecharts does. The top-level final
+    state that ended the session, if any, is kept in ``final_state``."""
+    root = run.chart.root.id
     for sid in run.chart.in_exit_order(list(run.configuration)):
         node = run.chart.node(sid)
         for blk in node.on_exit:
             _run_block(run, blk.content)
         _cancel_invocations(run, sid)
+        run.configuration.discard(sid)
+        if run.chart.is_final(sid) and run.chart.parent_id(sid) == root:
+            run.final_state = sid
 
 
 def _cancel_invocations(run: _Run, sid: str) -> None:
@@ -215,12 +220,10 @@ def stop_session(env: Environment, wm: WorkingMemory) -> WorkingMemory:
 def final_donedata(env: Environment, wm: WorkingMemory):
     """The ``<donedata>`` of the top-level final state that a finished session reached.
     The onexit handlers have run by then, as in SCXML's exitInterpreter."""
+    if wm.final_state is None:
+        return None
     run = _Run(env, wm)
-    root = run.chart.root.id
-    for sid in run.configuration:
-        if run.chart.is_final(sid) and run.chart.parent_id(sid) == root:
-            return _eval_donedata(run, run.chart.node(sid))
-    return None
+    return _eval_donedata(run, run.chart.node(wm.final_state))
 
 
 def process_event(env: Environment, wm: WorkingMemory, event) -> WorkingMemory:

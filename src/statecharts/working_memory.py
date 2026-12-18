@@ -7,7 +7,7 @@ events (the durable-session story).
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Dict, FrozenSet
+from typing import Optional, Dict, FrozenSet
 
 
 @dataclass(frozen=True)
@@ -25,6 +25,10 @@ class WorkingMemory:
     # Active child invocations (invokeid -> Invocation). These also hold the child's environment,
     # which is not stored: ``durable.wm_to_jsonable`` leaves it out and the next step makes it again.
     invocations: dict = field(default_factory=dict)
+    # The top-level <final> that ended the session, once it has ended that way. The configuration
+    # is empty by then: SCXML's exitInterpreter leaves every state, as fulcrologic/statecharts
+    # does. Not in that library; see docs/open-questions.md.
+    final_state: Optional[str] = None
 
     def replace(self, **kw) -> "WorkingMemory":
         return replace(self, **kw)
