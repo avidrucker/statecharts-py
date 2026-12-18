@@ -32,4 +32,4 @@ jobs:
           python-version: "3.12"
       - run: pip install -e ".[dev,postgres]"
       - name: Plant bugs
-        run: python scripts/mutate.py --shard ${{ matrix.shard }}/8 -j 4 --out survivors-${{ matrix.shard }}.txt || [ $? = 1 ]  # 1: survivors not in the baseline
+        run: python scripts/mutate.py --shard ${{ matrix.shard }}/8 -j 4 --out survivors-${{ matrix.shard }}.txt || [ $? = 3 ]  # 3: survivors not in the baseline

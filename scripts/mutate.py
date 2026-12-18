@@ -17,7 +17,8 @@ sample is picked with a seed. The test suite's own randomness is pinned too
 
 A bug "survives" when the whole suite still passes with it. The survivors of the last full
 run are in scripts/mutation-baseline.txt. A run reports the survivors that are new and the
-ones that are now caught, and exits with 1 if there are new ones. Survivors are named by
+ones that are now caught, and exits with 3 if there are new ones (2 if the suite fails without
+any bug; other codes are crashes). Survivors are named by
 file, kind, the code before and after, and which occurrence of that change in the file it
 is, so line numbers that move don't change them.
 
@@ -117,6 +118,7 @@ def mutants(only=None):
             tree = ast.parse(src)
             ignored = _ignored(tree)
             seen = Counter()
+            parent = {id(c): n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
             nodes = sorted((n for n in ast.walk(tree) if hasattr(n, "lineno") and id(n) not in ignored),
                            key=lambda n: (n.lineno, n.col_offset, -n.end_lineno, -n.end_col_offset))
             for node in nodes:
@@ -132,7 +134,18 @@ def mutants(only=None):
                         compile(new, path, "exec")
                     except SyntaxError:
                         continue
-                    short = " ".join(before.split())[:70] + " -> " + " ".join(after.split())[:70]
+                    # A literal is named with the code around it on its line, so the name says where.
+                    shown = target
+                    if kind in ("flip bool", "constant + 1"):
+                        up = parent.get(id(target))
+                        while up is not None and getattr(up, "lineno", None) == target.lineno \
+                                and getattr(up, "end_lineno", None) == target.lineno:
+                            shown = up
+                            up = parent.get(id(up))
+                    a0, b0 = _span(src, shown)
+                    was = src[a0:b0]
+                    now = new[a0:b0 + len(after) - (end - start)]
+                    short = " ".join(was.split())[:70] + " -> " + " ".join(now.split())[:70]
                     seen[(kind, short)] += 1
                     key = f"{rel} {kind} #{seen[(kind, short)]}: {short}"
                     out.append((key, rel, target.lineno, new))
@@ -250,7 +263,7 @@ def main():
             f.writelines(k + "\n" for k in survivors)
         print(f"\nWrote {len(survivors)} survivors to {os.path.relpath(BASELINE, ROOT)}")
         return 0
-    return 1 if new else 0
+    return 3 if new else 0
 
 
 if __name__ == "__main__":
