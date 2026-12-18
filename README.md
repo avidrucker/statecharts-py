@@ -164,7 +164,7 @@ wm = process_event(env, wm, "start")       # -> new WorkingMemory
 | Seam | Protocol | Default impl | Swap it for |
 |---|---|---|---|
 | Data storage | `DataModel` | `LocalDataModel` (dict) | external/normalized store |
-| Expression eval | `ExecutionModel` | `CallableExecutionModel` | sandboxed / symbolic exprs |
+| Expression eval | `ExecutionModel` | `CallableExecutionModel` (host code, not sandboxed) | `EcmaExecutionModel` for JavaScript expressions from SCXML: parsed, never passed to `eval`. No limits on time or memory, so put your own around charts you don't trust. |
 | Event delivery | `EventQueue` | `MemoryEventQueue` + `Clock` | durable / distributed queue |
 | Step interface | `algorithm.process_event` | — | (the engine) |
 
