@@ -118,6 +118,18 @@ there is no "tool under repair" caveat; use the `pmtools` commands normally.
   (`docs/reference/behavior-register.md`) with the test that fixes each. A change that
   alters a corner of semantics updates the register, not just the code.
 
+- **F4 — Every test has a header (`TESTING.md`)**: Rule, Given, When, Then, Kind, Catches.
+  The Rule cites where it comes from (a W3C section, a doc of this project, or the issue or
+  commit of a fixed bug) and prescribes with BCP 14 keywords; Given/When/Then describe, with
+  concrete values. `scripts/check_test_headers.py` checks the format in CI.
+- **F5 — Kind says whose rule it is.** `standard` (W3C SCXML, ECMA-262), `project` (a choice
+  this project made, where the standard is silent or leaves latitude), `regression` (a fixed
+  bug), `tooling` (the harness). A project rule is never presented as the standard's.
+- **F6 — Catches names the defect that makes the test fail.** Check it with
+  `scripts/test_matrix.py`, which records which planted bugs each test catches. A test that
+  catches none is a control arm, guards a defect mutation does not plant (say which), or is
+  a candidate to strengthen or delete.
+
 ## G. Claims ledger (verify-claims)
 
 - **G1 — A load-bearing numeric/behavioural assertion gets pinned in `claims-data/` before

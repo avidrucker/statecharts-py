@@ -26,8 +26,16 @@ def make_session():
 
 
 def test_alias_resolves_in_view():
-    s = make_session()
     # aliases appear as top-level keys in the expression view
+    """
+    Rule: src/statecharts/store.py: with NormalizedDataModel, each alias MUST appear in the data
+      that expressions read, with the value of its actor's attribute.
+    Given: entity ("t", 1) with a/x = 7, actor act bound to it, alias x = (act, a/x).
+    When: go runs an expression that copies the data it reads.
+    Then: x in that data is 7.
+    Kind: project
+    Catches: aliases left out of the data view, or resolved through the wrong actor or attribute.
+    """
     captured = {}
     chart = statechart({"initial": "s"},
         state({"id": "s"}, handle("go", lambda env, data: captured.update(data) or [])),
@@ -41,6 +49,16 @@ def test_alias_resolves_in_view():
 
 
 def test_assoc_alias_writes_through_to_db():
+    """
+    Rule: src/statecharts/store.py: assoc_alias MUST write the value to the attribute of the
+      entity that the alias's actor is bound to.
+    Given: person 1 with name "", actor form bound to person 1, alias form-name =
+      (form, person/name); the session is in editing.
+    When: type runs assoc_alias("form-name", "Bo").
+    Then: db["person/id"][1]["person/name"] is "Bo".
+    Kind: project
+    Catches: an alias write that is dropped, or stored under the alias name instead.
+    """
     s = make_session()
     s.send("type")
     # the write landed on the normalized entity
@@ -48,6 +66,15 @@ def test_assoc_alias_writes_through_to_db():
 
 
 def test_set_actor_repoints_alias():
+    """
+    Rule: src/statecharts/store.py: after set_actor binds an actor to another entity, writes
+      through its aliases MUST go to the new entity and MUST NOT change the old one.
+    Given: persons 1 ("one") and 2 ("two"); actor cur bound to person 1; alias cur-name.
+    When: swap binds cur to person 2; then name writes "X" through cur-name.
+    Then: person 2's name is "X"; person 1's name is still "one".
+    Kind: project
+    Catches: set_actor that does not rebind, or aliases resolved once and cached.
+    """
     chart = statechart({"initial": "s"},
         state({"id": "s"},
             handle("swap", lambda env, data: [store.set_actor("cur", ("person/id", 2))]),
@@ -67,6 +94,15 @@ def test_set_actor_repoints_alias():
 
 
 def test_resolve_actors_helper():
+    """
+    Rule: src/statecharts/store.py: resolve_actors MUST return each named actor's entity, and
+      resolve_aliases each named alias's value.
+    Given: person 1 {name "Ann", age 41}, actor form bound to it, alias form-name.
+    When: go calls resolve_actors(data, "form") and resolve_aliases(data, "form-name").
+    Then: they return {name "Ann", age 41} for form, and {"form-name": "Ann"}.
+    Kind: project
+    Catches: helpers that return the ident instead of the entity, or the wrong attribute.
+    """
     captured = {}
 
     def grab(env, data):
@@ -86,6 +122,15 @@ def test_resolve_actors_helper():
 
 
 def test_guard_reads_alias_value():
+    """
+    Rule: src/statecharts/store.py: a transition's cond MUST read an alias's current value.
+    Given: person 1 with age 21, alias form-age; state gate takes check to adult when
+      form-age >= 18, else to minor.
+    When: check is sent.
+    Then: the session is in adult.
+    Kind: project
+    Catches: conditions evaluated on data without the aliases.
+    """
     chart = statechart({"initial": "gate"},
         state({"id": "gate"},
             transition({"event": "check",

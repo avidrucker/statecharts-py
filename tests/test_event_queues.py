@@ -71,20 +71,58 @@ class OtherQueueWithHook(OtherQueue):
 
 
 def test_control_the_default_queue():
+    """
+    Rule: src/statecharts/aio.py: an AsyncSession with the default queue MUST deliver a delayed
+      <send> and end.
+    Given: a chart that sends t to itself with a delay of 50 ms and ends on t.
+    When: run() is awaited, with a limit of 1.5 s.
+    Then: the session ends in time.
+    Kind: project
+    Catches: a change for #46 that breaks the default queue (control arm).
+    """
     assert asyncio.run(finishes(timer_chart()))
 
 
 @each("queue", [OtherQueue, OtherQueueWithHook])
 def test_prove_delayed_sends_fire_with_another_queue(queue):
+    """
+    Rule: #46: an AsyncSession MUST deliver delayed sends with any queue that follows the
+      EventQueue protocol (send, cancel, tick), whether or not it has time_to_next.
+    Given: the same chart, with OtherQueue, and then with OtherQueueWithHook.
+    When: run() is awaited, with a limit of 1.5 s.
+    Then: the session ends in time with each queue.
+    Kind: regression
+    Catches: an async loop that reads the default queue's private fields, so another queue's
+      timers never fire.
+    """
     assert asyncio.run(finishes(timer_chart(), event_queue=queue()))
 
 
 def test_prove_a_queue_with_the_hook_is_not_polled():
+    """
+    Rule: #46: when the queue has time_to_next, an AsyncSession MUST sleep until the next event
+      is due instead of polling the queue.
+    Given: a chart that ends after a delayed send of 300 ms, on OtherQueueWithHook, which
+      counts its tick calls.
+    When: run() is awaited.
+    Then: the session ends, and tick was called fewer than 8 times.
+    Kind: regression
+    Catches: an async loop that polls the queue on a short fixed interval.
+    """
     q = OtherQueueWithHook()
     assert asyncio.run(finishes(timer_chart(delay=300), event_queue=q)) and q.reads < 8
 
 
 def test_prove_the_default_queue_tells_the_time_to_the_next_event():
+    """
+    Rule: #46; src/statecharts/event_queue.py, time_to_next: MemoryEventQueue.time_to_next MUST
+      return the seconds until the earliest pending event, or None when none is pending.
+    Given: an empty MemoryEventQueue.
+    When: x is sent with a delay of 5000 ms and y with a delay of 1000 ms.
+    Then: time_to_next is None before the sends, and between 0.5 and 1 after them.
+    Kind: regression
+    Catches: time_to_next that returns the latest event's time, or not None for an empty queue.
+    """
     q = MemoryEventQueue()
     assert q.time_to_next() is None
     q.send(Event("x"), delay=5000)

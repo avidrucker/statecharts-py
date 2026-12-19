@@ -27,8 +27,15 @@ def _config_after_one_event(root):
 
 
 def test_every_shape_transitions_on_go():
-    """Each benchmark chart must change configuration on a single 'go' — otherwise
-    the harness would be timing a no-op."""
+    """
+    Rule: #10: every chart of bench/run_bench.py MUST change its configuration on one go event,
+      or the benchmark times a step that does nothing.
+    Given: the wide (4 regions), deep (4 levels) and loop charts of the benchmark.
+    When: go is processed once on each.
+    Then: each configuration differs from the one before and is not empty.
+    Kind: tooling
+    Catches: a benchmark chart that no longer reacts to go.
+    """
     for name, build in (
         ("wide", lambda: run_bench.wide_chart(4)),
         ("deep", lambda: run_bench.deep_chart(4)),
@@ -40,8 +47,15 @@ def test_every_shape_transitions_on_go():
 
 
 def test_wide_fires_one_transition_per_region():
-    """The wide chart's premise (one transition per region per event) must hold, or
-    the O(N^2) scaling claim is measuring the wrong thing."""
+    """
+    Rule: #10: in the wide benchmark chart, each go MUST move every region one step, which is
+      what its scaling numbers assume.
+    Given: the wide chart with 4 regions, each in r{i}_0.
+    When: go is processed once.
+    Then: the configuration is {p, r0..r3, r0_1..r3_1}.
+    Kind: tooling
+    Catches: a wide chart, or an engine change, where one go moves fewer regions than all.
+    """
     before, after = _config_after_one_event(run_bench.wide_chart(4))
     # all 4 regions moved from r{i}_0 to r{i}_1
     assert after == frozenset({"p"} | {f"r{i}" for i in range(4)}
@@ -49,8 +63,14 @@ def test_wide_fires_one_transition_per_region():
 
 
 def test_drive_self_check_rejects_a_no_op_chart():
-    """drive() must raise if the chart doesn't transition — the harness's guard
-    against silently benchmarking nothing."""
+    """
+    Rule: #10: run_bench.drive MUST raise when the chart does not transition on go.
+    Given: a chart with one atomic state and no transitions.
+    When: drive runs it for 10 events.
+    Then: AssertionError is raised with "did not transition" in its message.
+    Kind: tooling
+    Catches: a drive() that benchmarks a chart that does nothing without saying so.
+    """
     from statecharts import state, statechart
 
     # a single atomic state with no matching transition: 'go' is a no-op
