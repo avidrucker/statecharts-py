@@ -81,23 +81,35 @@ def python_tests(path):
             yield node.name, ast.get_docstring(node) or ""
 
 
+def _doc_above(lines, i):
+    """The /// lines above line i, skipping attributes."""
+    k = i - 1
+    while k >= 0 and re.match(r"^\s*#\[", lines[k]):
+        k -= 1
+    doc = []
+    while k >= 0 and re.match(r"^\s*///", lines[k]):
+        doc.insert(0, re.sub(r"^\s*/// ?", "", lines[k]))
+        k -= 1
+    return "\n".join(doc)
+
+
 def rust_tests(path):
-    lines = open(path, encoding="utf-8").read().splitlines()
+    """#[test] functions, and the functions that an `on_each! { name ... }` block turns into
+    a test per store (a #[test] inside a macro definition, with `$`, is not itself one)."""
+    text = open(path, encoding="utf-8").read()
+    lines = text.splitlines()
     for i, line in enumerate(lines):
-        if not re.match(r"^\s*#\[(tokio::)?test\b", line):
+        if not re.match(r"^\s*#\[(tokio::)?test\b", line) or "$" in line:
             continue
-        j = i + 1
+        j = i
         while j < len(lines) and not re.search(r"\bfn\s+\w+", lines[j]):
             j += 1
         name = re.search(r"\bfn\s+(\w+)", lines[j]).group(1) if j < len(lines) else "?"
-        k = i - 1
-        while k >= 0 and re.match(r"^\s*#\[", lines[k]):
-            k -= 1
-        doc = []
-        while k >= 0 and re.match(r"^\s*///", lines[k]):
-            doc.insert(0, re.sub(r"^\s*/// ?", "", lines[k]))
-            k -= 1
-        yield name, "\n".join(doc)
+        yield name, _doc_above(lines, i)
+    for block in re.findall(r"\bon_each!\s*\{([^}]*)\}", text):
+        for name in block.split():
+            at = [i for i, l in enumerate(lines) if re.match(rf"^\s*(pub\s+)?fn\s+{name}\b", l)]
+            yield name, _doc_above(lines, at[0]) if at else ""
 
 
 def files(paths):

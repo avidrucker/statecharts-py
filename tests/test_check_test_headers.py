@@ -32,7 +32,7 @@ DEFECTS = [
 ]
 
 
-def check(header, name="test_x.py", body="    pass\n"):
+def check(header, name="test_x.py", body="    pass\n", rust=None):
     """Run the checker on one Python test with this docstring, or a Rust test with this doc comment."""
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, name)
@@ -41,7 +41,8 @@ def check(header, name="test_x.py", body="    pass\n"):
                 doc = '    """' + header.replace("\n", "\n    ") + '"""\n' if header else ""
                 f.write("def test_one():\n" + doc + body)
             else:
-                f.write("".join(f"/// {line}\n" for line in header.strip("\n").split("\n")) + "#[test]\nfn one() {}\n")
+                doc = "".join(f"/// {line}\n" for line in header.strip("\n").split("\n")) if header else ""
+                f.write(rust(doc) if rust else doc + "#[test]\nfn one() {}\n")
         r = subprocess.run([sys.executable, SCRIPT, path], capture_output=True, text=True)
     return r.returncode, r.stdout
 
@@ -87,3 +88,26 @@ def test_prove_each_defect_is_reported():
     for header, problem in DEFECTS:
         code, out = check(header)
         assert code == 1 and problem in out, (problem, out)
+
+
+ON_EACH = """macro_rules! on_each { ($($name:ident)*) => { $(#[test] fn $name() { super::$name() })* }; }
+on_each! { one }
+%sfn one() {}
+"""
+
+
+def test_prove_a_test_made_by_on_each_needs_its_header():
+    """
+    Rule: TESTING.md (statecharts-rs): a test that on_each! makes MUST have its header on the
+      generic function it names; the #[test] inside the macro definition is not a test.
+    Given: a Rust file with the macro, on_each! { one }, and fn one, with and without the
+      valid header.
+    When: the checker runs on each.
+    Then: with the header it reports "1 tests, 0 problems"; without it, "one: no header".
+    Kind: tooling
+    Catches: a checker that misses on_each! tests, or counts the macro's #[test] as one.
+    """
+    code, out = check(GOOD, name="t.rs", rust=lambda doc: ON_EACH % doc)
+    assert code == 0 and "1 tests, 0 problems" in out, out
+    code, out = check("", name="t.rs", rust=lambda doc: ON_EACH % doc)
+    assert code == 1 and "one: no header" in out, out

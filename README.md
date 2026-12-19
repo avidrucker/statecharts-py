@@ -177,6 +177,12 @@ python3 bench/run_bench.py         # throughput benchmark (add --quick / --scale
 python3 scripts/mutate.py          # mutation testing (needs pytest; see below)
 ```
 
+### Test headers
+
+Every test says why it exists in a header: the rule and its source, Given, When, Then, and the
+defect it catches. `TESTING.md` defines it; `python3 scripts/check_test_headers.py` checks it, in CI
+too. `scripts/test_matrix.py` records which planted bugs each test catches.
+
 ### Mutation testing
 
 `scripts/mutate.py` plants one small bug at a time in `src/` and checks that a test fails, or that a W3C conformance
