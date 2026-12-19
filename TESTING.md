@@ -60,6 +60,10 @@ fail. Use it to choose the defect to name, and to check the claim:
     python3 scripts/test_matrix.py --files algorithm.py --out matrix.json
     python3 scripts/check_test_headers.py --matrix matrix.json
 
+To ask only whether each test catches something, which is much faster (minutes, not hours),
+run `python3 scripts/test_matrix.py --first --timeout 15`: for each test it tries the bugs on the
+lines that the test runs, rarest lines first, and stops at the first that makes it fail.
+
 With `--matrix`, the check lists every test that no planted bug makes fail. Such a test either
 detects a defect that mutation does not plant (a wrong SQL statement, a missing file, a
 regression from a past bug: say which), or it is a control arm, or it is a candidate to

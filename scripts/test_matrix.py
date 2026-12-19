@@ -120,6 +120,70 @@ def build(only, jobs, timeout):
     return {"bugs": dict(sorted(result.items())), "timeouts": sorted(timeouts)}
 
 
+_ONE = """
+import importlib, sys
+mod, name = sys.argv[1], sys.argv[2]
+sys.path.insert(0, "tests")
+try:
+    getattr(importlib.import_module(mod), name)()
+except BaseException:
+    sys.exit(1)
+"""
+
+
+def first_catch(only, jobs, timeout):
+    """For each test, the first planted bug that makes it fail, trying bugs on the lines it runs
+    (the rarest lines first). Faster than build() when the question is only "does each test catch
+    something?". A test is run alone, by calling its function, as run_tests.py does."""
+    cov = coverage()
+    by_line = {}
+    for k, rel, line, new in mutate.mutants(only):
+        by_line.setdefault((rel, line), []).append((k, rel, new))
+    users = {}
+    for where, tests in cov.items():
+        for t in tests:
+            users.setdefault(t, []).append(where)
+    rarity = {w: (10**6 if "*" in ts else len(ts)) for w, ts in cov.items()}
+    tests = sorted(t for t in users if t != "*")
+    copies = [_copy() for _ in range(jobs)]
+    result = {}
+
+    def work(i):
+        cwd = copies[i % jobs]
+        for t in tests[i::jobs]:
+            path, name = t.split("::")
+            mod = os.path.basename(path)[:-3]
+            lines = sorted(set(users[t]) | set(users.get("*", [])), key=lambda w: rarity.get(w, 0))
+            found = None
+            for where in lines:
+                for k, rel, new in by_line.get(where, ()):
+                    target = os.path.join(cwd, rel)
+                    old = open(target, encoding="utf-8").read()
+                    open(target, "w", encoding="utf-8").write(new)
+                    try:
+                        r = subprocess.run([PY, "-c", _ONE, mod, name], cwd=cwd, env=_env(),
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                           timeout=timeout, start_new_session=True)
+                        failed = r.returncode != 0
+                    except subprocess.TimeoutExpired:
+                        failed = True  # it hangs on this bug, so it would not pass either
+                    finally:
+                        open(target, "w", encoding="utf-8").write(old)
+                    if failed:
+                        found = k
+                        break
+                if found:
+                    break
+            result[t] = found
+            print(f"{len(result)}/{len(tests)} {t}: {found or 'NONE'}", file=sys.stderr, flush=True)
+
+    with ThreadPoolExecutor(jobs) as ex:
+        list(ex.map(work, range(jobs)))
+    for c in copies:
+        shutil.rmtree(os.path.dirname(c), ignore_errors=True)
+    return {"first_catch": dict(sorted(result.items()))}
+
+
 def report(m):
     per, only = {}, {}
     for bug, tests in m["bugs"].items():
@@ -137,7 +201,16 @@ def main():
     ap.add_argument("--timeout", type=int, default=90)
     ap.add_argument("--out", default="matrix.json")
     ap.add_argument("--report")
+    ap.add_argument("--first", action="store_true",
+                    help="only find, for each test, one planted bug that makes it fail")
     a = ap.parse_args()
+    if a.first:
+        m = first_catch(a.files, a.j, a.timeout)
+        json.dump(m, open(a.out, "w"), indent=1)
+        idle = [t for t, k in m["first_catch"].items() if k is None]
+        print(f"{len(m['first_catch']) - len(idle)} of {len(m['first_catch'])} tests catch a planted bug; "
+              f"none for: {', '.join(idle) or '-'}")
+        return
     if a.report:
         per, only = report(json.load(open(a.report)))
         for t in sorted(per, key=lambda t: (len(only.get(t, [])), len(per[t]))):
