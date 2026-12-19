@@ -92,3 +92,30 @@ def test_async_run_returns_when_machine_finishes():
         assert wm.final_state == "fin"
 
     run(scenario())
+
+
+def test_async_configuration_is_the_active_states():
+    """
+    Rule: src/statecharts/aio.py: AsyncSession.configuration MUST be the set of active states.
+    Given: an AsyncSession of a chart with compound p, whose child a is its initial state.
+    When: configuration is read, before and after go moves a to b.
+    Then: frozenset({"p", "a"}), then frozenset({"p", "b"}).
+    Kind: project
+    Catches: a configuration property that returns None or a stale value.
+    """
+    chart = statechart({"initial": "p"},
+        state({"id": "p", "initial": "a"},
+            state({"id": "a"}, on("go", "b")),
+            state({"id": "b"})),
+    )
+
+    async def scenario():
+        s = AsyncSession(chart)
+        before = s.configuration
+        task = asyncio.create_task(s.run())
+        await s.send("go")
+        await asyncio.sleep(0.02)
+        task.cancel()
+        return before, s.configuration
+
+    assert run(scenario()) == (frozenset({"p", "a"}), frozenset({"p", "b"}))
