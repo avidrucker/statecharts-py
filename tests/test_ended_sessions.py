@@ -133,3 +133,26 @@ def test_a_child_still_reports_its_done_data():
     root, _ = load_string(xml)
     s = Session(root, execution_model=EcmaExecutionModel())
     assert s.wm.final_state == "pass"
+
+
+def test_a_stopped_session_has_no_final_state():
+    """
+    Rule: docs/open-questions.md, question 1: final_state MUST name only a top-level <final>
+      that ended the session; stopping a session from outside MUST leave it None.
+    Given: a session in p > a (p is a top-level compound state, neither is final).
+    When: stop_session is called.
+    Then: running is False, the configuration is empty, final_state is None, and
+      final_donedata is None.
+    Kind: project
+    Catches: final_state set for any state that exits last, such as p, when the session stops
+      without reaching a top-level final.
+    """
+    from statecharts.algorithm import final_donedata, initialize, stop_session
+    from statecharts.chart import make_chart
+    from statecharts.environment import make_env
+
+    env = make_env(make_chart(statechart({"initial": "p"},
+        state({"id": "p", "initial": "a"}, state({"id": "a"})))))
+    wm = stop_session(env, initialize(env))
+    assert (wm.running, wm.configuration, wm.final_state, final_donedata(env, wm)) == (
+        False, frozenset(), None, None)
