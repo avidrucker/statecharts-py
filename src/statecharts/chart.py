@@ -245,6 +245,22 @@ class Chart:
         self.root = self.by_id[self.root.id]
         # fail fast on dangling references instead of a cryptic KeyError at run time
         self._validate()
+        # The structure cannot change after this point (by_id and parent are written only above),
+        # so the answers to structural questions are computed once here instead of on every event.
+        self._child_ids: Dict[str, Tuple[str, ...]] = {
+            sid: tuple(c.id for c in n.child_states) for sid, n in self.by_id.items()}
+        self._atomic: Dict[str, bool] = {
+            sid: not self._child_ids[sid] and n.kind != HISTORY for sid, n in self.by_id.items()}
+        self._compound: Dict[str, bool] = {
+            sid: n.kind in (STATE, SCXML) and bool(self._child_ids[sid]) for sid, n in self.by_id.items()}
+        self._ancestors: Dict[str, Tuple[str, ...]] = {}
+        for sid in self.by_id:
+            out = []
+            cur = self.parent[sid]
+            while cur is not None:
+                out.append(cur)
+                cur = self.parent[cur]
+            self._ancestors[sid] = tuple(out)
 
     # -- validation ---------------------------------------------------------
     def _validate(self) -> None:
@@ -318,11 +334,10 @@ class Chart:
         return self.by_id[sid]
 
     def is_atomic(self, sid: str) -> bool:
-        return len(self.node(sid).child_states) == 0 and self.node(sid).kind != HISTORY
+        return self._atomic[sid]
 
     def is_compound(self, sid: str) -> bool:
-        n = self.node(sid)
-        return n.kind in (STATE, SCXML) and len(n.child_states) > 0
+        return self._compound[sid]
 
     def is_parallel(self, sid: str) -> bool:
         return self.node(sid).kind == PARALLEL
@@ -337,7 +352,7 @@ class Chart:
         return self.node(sid).kind == SCXML
 
     def child_state_ids(self, sid: str) -> List[str]:
-        return [c.id for c in self.node(sid).child_states]
+        return list(self._child_ids[sid])  # a new list: callers may change it
 
     def parent_id(self, sid: str) -> Optional[str]:
         return self.parent[sid]
@@ -347,19 +362,14 @@ class Chart:
 
         If ``stop`` is None, includes all ancestors up to and including the root."""
         out: List[str] = []
-        cur = self.parent[sid]
-        while cur is not None and cur != stop:
+        for cur in self._ancestors[sid]:
+            if cur == stop:
+                break
             out.append(cur)
-            cur = self.parent[cur]
         return out
 
     def is_descendant(self, sid: str, ancestor: str) -> bool:
-        cur = self.parent[sid]
-        while cur is not None:
-            if cur == ancestor:
-                return True
-            cur = self.parent[cur]
-        return False
+        return ancestor in self._ancestors[sid]
 
     def in_document_order(self, ids) -> List[str]:
         return sorted(ids, key=lambda s: self.doc_order[s])

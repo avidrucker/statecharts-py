@@ -77,7 +77,6 @@ src/statecharts/algorithm.py return None #2: return set() -> return
 src/statecharts/chart.py and/or #1: child.id or f"{child.kind}{i}" -> (child.id and f'{child.kind}{i}')
 src/statecharts/chart.py arith #1: len(node.transitions) - len(slots) -> (len(node.transitions) + len(slots))
 src/statecharts/chart.py arith #1: self._order - 1 -> (self._order + 1)
-src/statecharts/chart.py compare #1: len(n.child_states) > 0 -> (len(n.child_states) >= 0)
 src/statecharts/chart.py condition false #1: nid is None -> False
 src/statecharts/chart.py condition true #1: isinstance(c, _Initial) -> True
 src/statecharts/chart.py constant + 1 #1: positions = [0] * len(slots) -> positions = [1] * len(slots)
@@ -87,7 +86,6 @@ src/statecharts/chart.py constant + 1 #1: self._order += 1 -> self._order += 2
 src/statecharts/chart.py constant + 1 #1: self._order = 0 -> self._order = 1
 src/statecharts/chart.py constant + 1 #1: slots += [0] * (len(node.transitions) - len(slots)) -> slots += [1] * (len(node.transitions) - len(slots))
 src/statecharts/chart.py drop call #1: merged.update(kwargs) -> pass
-src/statecharts/chart.py return None #1: return False -> return
 src/statecharts/convenience.py condition true #1: cond is not None -> True
 src/statecharts/convenience.py constant + 1 #1: delay = opts.get("delay", 0) -> delay = opts.get("delay", 1)
 src/statecharts/convenience.py constant + 1 #1: i += 1 -> i += 2
