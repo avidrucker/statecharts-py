@@ -204,7 +204,8 @@ def test_prove_every_w3c_chart_gives_the_same_result_when_stored():
             clock.set(max(clock.now(), due))
             runtime().tick(max_steps=1)
         with_children += stored_child
-        got = "PASS" if "pass" in wm.configuration else "FAIL" if "fail" in wm.configuration else "INCOMPLETE"
+        reached = set(wm.configuration) | {wm.final_state}
+        got = "PASS" if "pass" in reached else "FAIL" if "fail" in reached else "INCOMPLETE"
         if got != expected or store.dead_letters():
             different.append((name, expected, got, [dict(x)["last_error"] for x in store.dead_letters()]))
         store.close()

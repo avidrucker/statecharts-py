@@ -118,6 +118,7 @@ def wm_to_jsonable(wm: WorkingMemory) -> dict:
         "running": wm.running,
         "initialized": wm.initialized,
         "dm_initialized": sorted(wm.dm_initialized),
+        **({"final_state": wm.final_state} if wm.final_state is not None else {}),
     }
 
 
@@ -147,6 +148,7 @@ def wm_from_jsonable(d: dict) -> WorkingMemory:
         # Pre-#38 rows lack this key; default to empty (a state may re-init once on first
         # post-reload entry) rather than KeyError-ing on legacy sessions.
         dm_initialized=frozenset(d.get("dm_initialized", ())),
+        final_state=d.get("final_state"),
     )
 
 

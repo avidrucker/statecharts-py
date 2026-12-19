@@ -161,7 +161,7 @@ def test_pg_survives_restart():
         rt2 = PostgresRuntime(store2, reg)
         assert "waiting" in rt2.load("job").configuration  # state persisted across restart
         assert rt2.tick() == 1  # the delayed timeout (persisted) is delivered
-        assert "done" in rt2.load("job").configuration
+        assert rt2.load("job").final_state == "done"
         assert not rt2.load("job").running
         store2.close()
     finally:

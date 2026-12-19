@@ -133,7 +133,7 @@ def test_prove_overdue_timer_that_ends_the_session():
     s, _ = session(state({"id": "a"}, on_entry(Send("t", delay=10)), on("t", "f"), on("e", "b")), state({"id": "b"}), final({"id": "f"}))
     s.env.event_queue.clock.advance(1)
     s.send("e")
-    assert s.configuration == {"f"}
+    assert (s.configuration, s.wm.final_state) == (frozenset(), "f")
 
 
 def delay(spec):

@@ -56,7 +56,7 @@ def parent_of(child, event="done.invoke.kid"):
 
 def test_control_child_that_ends_at_once():
     s, _ = session(*parent_of(statechart({}, final({"id": "d"}))))
-    assert s.in_state("b")
+    assert s.wm.final_state == "b"
 
 
 def test_control_timer_of_the_parent_itself():
@@ -72,7 +72,7 @@ def test_prove_child_timer_fires_on_time():
     pass_time(0.049)
     assert s.in_state("a")
     pass_time(0.001)
-    assert s.in_state("b")
+    assert s.wm.final_state == "b"
 
 
 def test_prove_delayed_send_to_the_parent_arrives_on_time():
@@ -80,7 +80,7 @@ def test_prove_delayed_send_to_the_parent_arrives_on_time():
     pass_time(0.049)
     assert s.in_state("a")
     pass_time(0.001)
-    assert s.in_state("b")
+    assert s.wm.final_state == "b"
 
 
 def test_prove_timer_of_a_great_grandchild_fires():
@@ -88,7 +88,7 @@ def test_prove_timer_of_a_great_grandchild_fires():
     pass_time(0.049)
     assert s.in_state("a")
     pass_time(0.001)
-    assert s.in_state("b")
+    assert s.wm.final_state == "b"
 
 
 def test_prove_async_session_wakes_up_for_a_child_timer():
