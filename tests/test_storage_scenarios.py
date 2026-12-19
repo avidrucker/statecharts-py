@@ -67,6 +67,19 @@ def play_all(open_store, runtime):
 
 
 def test_sqlite_plays_every_scenario():
+    """
+    Rule: docs/guide/durability.md; tests/fixtures/storage_scenarios.json is the shared
+      record of what every durable store MUST do (start, deliver, retry, dead-letter, timers,
+      restarts). statecharts-rs and statecharts-sql read the same file.
+    Given: each scenario in the file (at least 8), with a fresh SQLite database and a
+      manual clock, and a new runtime opened for every step, as after a restart.
+    When: the steps run: start, send, queue, advance the clock, then check.
+    Then: every "expect" step finds its states, running flag and data; every "dead" step finds
+      its dead letters with their attempt counts; every "next_due" step finds its time in ms.
+    Kind: project
+    Catches: a SQLite store that loses, repeats or reorders events across a restart, retries
+      without backoff, or reports a wrong next due time.
+    """
     class Sqlite(tempfile.TemporaryDirectory):
         def __init__(self, clock):
             super().__init__()
@@ -78,6 +91,17 @@ def test_sqlite_plays_every_scenario():
 
 
 def test_pg_plays_every_scenario():
+    """
+    Rule: docs/guide/durability.md; the Postgres store MUST pass the same scenarios as the
+      SQLite store (tests/fixtures/storage_scenarios.json). Without Postgres the test is
+      skipped, and with REQUIRE_POSTGRES set the skip is an error.
+    Given: each scenario in the file, with a fresh Postgres schema and a manual clock, and a new
+      runtime opened for every step.
+    When: the steps run, as in test_sqlite_plays_every_scenario.
+    Then: every check step finds what the file says.
+    Kind: project
+    Catches: a Postgres store whose behavior differs from the SQLite store's in any scenario.
+    """
     if not pg._PG_OK:
         return pg._skip("Postgres unavailable")
 

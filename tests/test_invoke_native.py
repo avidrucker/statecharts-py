@@ -6,6 +6,16 @@ from statecharts import (
 
 
 def test_native_invoke_child_completes_at_startup():
+    """
+    Rule: W3C SCXML 6.4, Appendix D. Events that an invoked child sends to its parent while
+      the session starts MUST be processed before Session() returns, as MUST done.invoke.
+    Given: running invokes child c, which sends hello to #_parent and ends at once; hello sets
+      heard = True; done.invoke targets the final finished.
+    When: the session starts.
+    Then: final_state is "finished" and heard is True.
+    Kind: standard
+    Catches: a Session that does not process the events queued during initialization.
+    """
     child = statechart({"initial": "go"},
         state({"id": "go"},
             on_entry(Send("hello", target="#_parent")),
@@ -28,6 +38,16 @@ def test_native_invoke_child_completes_at_startup():
 
 def test_native_invoke_param_seeds_declared_child_var():
     # child declares `threshold`, so the invoke <param> value (42) is applied
+    """
+    Rule: W3C SCXML 6.4.4. A <param> of an <invoke> MUST set the child's data item of the same
+      name, when the child declares it.
+    Given: a child that declares threshold = 0 and sends over to its parent when
+      threshold >= 10, else under; the parent invokes it with param threshold = 42.
+    When: the session starts.
+    Then: the parent is in high.
+    Kind: standard
+    Catches: invoke params ignored, or applied before the child's own <data> resets them.
+    """
     child = statechart({"initial": "check"},
         data_model({"threshold": 0}),
         state({"id": "check"},
@@ -55,8 +75,19 @@ def _child_that_logs_start(log):
 
 
 def test_reentering_the_invoking_state_restarts_the_child():
-    """Exit + re-entry in one macrostep cancels the invocation and starts a new one,
-    with or without an explicit id."""
+    """
+    Rule: W3C SCXML 6.4.2, Appendix D. Exiting the invoking state MUST cancel its child, and
+      entering it again MUST start a new child; a targetless transition exits nothing and
+      MUST NOT restart it. This holds with and without an explicit invoke id.
+    Given: state a invokes a child that logs "start" on entry; again targets a; stay is
+      targetless.
+    When: stay is sent, and then again.
+    Then: the log is ["start"] after stay, and ["start", "start"] after again, with one
+      invocation (for both opts).
+    Kind: standard
+    Catches: a child kept across exit and re-entry in one macrostep, or restarted by a
+      targetless transition.
+    """
     for opts in ({}, {"id": "c"}):
         log = []
         parent = statechart({"initial": "a"},
@@ -75,7 +106,16 @@ def test_reentering_the_invoking_state_restarts_the_child():
 
 
 def test_reentry_through_an_intermediate_state_restarts_the_child():
-    """The same when the exit and the re-entry are separate microsteps."""
+    """
+    Rule: W3C SCXML 6.4.2, Appendix D. A child MUST be restarted when its state is exited and
+      entered again in separate microsteps of one macrostep.
+    Given: a invokes the logging child; bounce goes to b, which has an eventless transition
+      back to a.
+    When: bounce is sent.
+    Then: the session is in a, and the log is ["start", "start"].
+    Kind: standard
+    Catches: invocations tracked per macrostep, so the exit is not seen as a cancel.
+    """
     log = []
     parent = statechart({"initial": "a"},
         state({"id": "a"},
@@ -90,6 +130,15 @@ def test_reentry_through_an_intermediate_state_restarts_the_child():
 
 
 def test_invoke_is_not_started_for_a_state_left_within_the_macrostep():
+    """
+    Rule: W3C SCXML 6.4, Appendix D. An <invoke> MUST be started only for states still active
+      at the end of the macrostep.
+    Given: a invokes the logging child and has an eventless transition to b.
+    When: the session starts.
+    Then: the session is in b, and the log is empty.
+    Kind: standard
+    Catches: invokes started on entry instead of at the end of the macrostep.
+    """
     log = []
     parent = statechart({"initial": "a"},
         state({"id": "a"},
@@ -103,8 +152,18 @@ def test_invoke_is_not_started_for_a_state_left_within_the_macrostep():
 
 
 def test_invoke_that_cannot_start_delivers_its_error_event():
-    """The error raised while starting an invocation reaches the chart in the same
-    macrostep, both at startup and after an event."""
+    """
+    Rule: W3C SCXML 6.4.2, Appendix D. When an <invoke> cannot start, its error event MUST be
+      processed in the same macrostep, at session start and after an event. The error is
+      error.execution for an unknown type or an undeclared namelist item, and
+      error.communication for a src file that is missing (src/statecharts/invocations.py).
+    Given: three broken invokes: type "nonsense", src "no-such-file.scxml", and namelist
+      ["undeclared"]; each in state a, whose error transition targets handled.
+    When: a session starts in a; and a second session enters a by go.
+    Then: each session is in handled, for each case.
+    Kind: standard
+    Catches: an error event that waits for the next external event, or the wrong error name.
+    """
     cases = [
         ({"type": "nonsense"}, "error.execution"),
         ({"src": "no-such-file.scxml"}, "error.communication"),
@@ -124,7 +183,16 @@ def test_invoke_that_cannot_start_delivers_its_error_event():
 
 
 def test_failed_invoke_is_reported_once_and_not_retried():
-    """Handling the error without leaving the state must not start the invoke again."""
+    """
+    Rule: W3C SCXML Appendix D. An <invoke> MUST be started once per entry of its state, so
+      handling its error without leaving the state MUST NOT start it again.
+    Given: state a with invoke type "nonsense", a handler for error.execution that records it,
+      and a targetless ping.
+    When: the session starts, and ping is sent.
+    Then: one error is recorded after start, and still one after ping.
+    Kind: standard
+    Catches: failed invokes kept in the list to start, so every step retries them.
+    """
     errors = []
     parent = statechart({"initial": "a"},
         state({"id": "a"},
@@ -139,6 +207,16 @@ def test_failed_invoke_is_reported_once_and_not_retried():
 
 
 def test_invoke_error_that_reenters_its_state_forever_is_detected():
+    """
+    Rule: src/statecharts/algorithm.py, MAX_SETTLE_ITERATIONS: a macrostep that never ends MUST
+      raise RuntimeError instead of running forever.
+    Given: state a with invoke type "nonsense", whose error.execution re-enters a; the limit is
+      set to 50.
+    When: the session starts.
+    Then: RuntimeError is raised.
+    Kind: project
+    Catches: an endless macrostep that hangs, because the limit is not checked on this path.
+    """
     from statecharts import algorithm
 
     parent = statechart({"initial": "a"},
@@ -165,8 +243,17 @@ def _invoke_session(opts, *transitions):
 
 
 def test_failing_invoke_argument_raises_error_execution():
-    """W3C 6.4: an error in any argument ends the invocation and queues error.execution.
-    It must not escape to the caller, and no child may start."""
+    """
+    Rule: W3C SCXML 6.4.2, 4.9. When evaluating an argument of an <invoke> fails, the processor
+      MUST NOT start the child and MUST raise error.execution; the error MUST NOT reach the
+      caller.
+    Given: three invokes whose param, typeexpr or srcexpr raises RuntimeError; error.execution
+      targets execution and error.communication targets communication.
+    When: a session starts with each.
+    Then: each session is in execution, and the child never logged "start".
+    Kind: standard
+    Catches: an exception escaping the Session, a child started anyway, or the wrong error.
+    """
     log = []
     child = _child_that_logs_start(log)
     for opts in ({"content": child, "params": [("x", _boom)]},
@@ -179,8 +266,16 @@ def test_failing_invoke_argument_raises_error_execution():
 
 
 def test_done_invoke_carries_the_childs_donedata():
-    """W3C 6.4.3 / appendix D: done.invoke.<id> holds the final state's <donedata>,
-    evaluated after the onexit handlers have run."""
+    """
+    Rule: W3C SCXML 5.5, Appendix D. done.invoke.<id> MUST carry the <donedata> of the child's
+      final state, evaluated after that state's onexit has run.
+    Given: a child with x = 1 that starts in final f; f's onexit sets x = 42, and its
+      donedata is {answer: x}; the parent invokes it as kid.
+    When: the session starts.
+    Then: done.invoke.kid arrives once, with data {answer: 42}.
+    Kind: standard
+    Catches: donedata evaluated before onexit, or not sent with done.invoke.
+    """
     child = statechart({"initial": "f"}, data_model({"x": 1}),
         final({"id": "f", "donedata": lambda env, data: {"answer": data["x"]}},
               on_exit(Script(lambda env, data: [ops.assign("x", 42)]))))

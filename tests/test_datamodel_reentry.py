@@ -6,12 +6,18 @@ docstring for verify-claims ledger parity.
 
 
 def test_scp_c_061_datamodel_not_reapplied_on_entry():
-    """SCP-C-061: statecharts' engine re-applies a state's `<data>` on entry after the initial
-    macrostep, because `dm_initialized` is rebuilt as `set(wm.configuration)` in `_Run.__init__`
-    (`algorithm.py`) and never persisted in `WorkingMemory`, so under early binding a value
-    changed while a state is inactive is reset to its `<data>` expr on re-entry. Asserts the
-    CORRECT behavior — a value set while B is inactive survives entering B. RED on `0c7776f`
-    (`v` resets 5 -> 1 on entry); GREEN once `dm_initialized` is persisted."""
+    """
+    Rule: W3C SCXML 5.3; fixed in #38. With early binding, the processor MUST give each <data>
+      its initial value once, at document initialization, and MUST NOT give it again when its
+      state is entered.
+    Given: early binding; v is declared with value 1 in state B; the session is in A, and
+      setv has set v to 5.
+    When: go enters B.
+    Then: v is 5.
+    Kind: standard
+    Catches: <data> initialized again on each entry (claim SCP-C-061: the set of initialized
+      states rebuilt from the configuration on each step instead of kept in working memory).
+    """
     from statecharts.chart import statechart, state, data_model
     from statecharts import on, handle, ops
     from statecharts.simple import Session
@@ -36,7 +42,15 @@ def test_scp_c_061_datamodel_not_reapplied_on_entry():
 
 
 def test_late_binding_sets_data_on_the_first_entry_only():
-    """#39, the late-binding side of #38: the first entry must apply ``<data>``, and no later one."""
+    """
+    Rule: W3C SCXML 5.3; fixed in #39. With late binding, the processor MUST give a <data> its
+      initial value when its state is first entered, and MUST NOT give it again later.
+    Given: late binding; v is declared with value 1 in state B; the session is in A.
+    When: go enters B; then back, setv (v = 5) and go enter B a second time.
+    Then: v is None before the first entry, 1 after it, and 5 after the second entry.
+    Kind: standard
+    Catches: late-bound <data> never initialized, or initialized again on each entry.
+    """
     from statecharts import Session, data_model, handle, on, ops, state, statechart
 
     s = Session(statechart(

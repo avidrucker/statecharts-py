@@ -26,12 +26,16 @@ BOUNDED_ENTITY_DOC = (
 
 
 def test_scp_c_059_loader_rejects_internal_entity_dtd():
-    """SCP-C-059: statecharts' SCXML loader (`load_string` in `scxml/loader.py`) parses with
-    `xml.etree.ElementTree.fromstring`, which expands internal XML entities, so a nested-entity
-    ('billion laughs') document is accepted and amplifies input exponentially. Asserts the
-    CORRECT (hardened) behavior — the loader must reject a document carrying a DTD internal
-    subset, raising `InsecureDocument` before any expansion. RED on `0c7776f` (the document is
-    accepted and `&d;` expands 28x to 10,000 bytes); GREEN once the DOCTYPE is refused."""
+    """
+    Rule: #43: load_string MUST reject a document with a DTD internal subset, raising
+      InsecureDocument before any entity is expanded.
+    Given: an SCXML document whose DOCTYPE nests 4 levels of entities (10 KB when expanded;
+      kept small on purpose, because without the guard it is really expanded).
+    When: load_string parses it.
+    Then: InsecureDocument is raised.
+    Kind: regression
+    Catches: a loader that expands entities ("billion laughs"; claim SCP-C-059).
+    """
     from statecharts.scxml.loader import InsecureDocument, load_string
 
     try:
@@ -44,9 +48,16 @@ def test_scp_c_059_loader_rejects_internal_entity_dtd():
 
 
 def test_loader_accepts_prolog_without_doctype():
-    """The DOCTYPE guard must not over-reject: a document whose prolog carries the XML
-    declaration, a comment, and a processing instruction — every construct legal before the
-    root element — still loads. Guards the prolog scanner against rejecting valid SCXML."""
+    """
+    Rule: #43: the DOCTYPE guard MUST accept every prolog without a DOCTYPE: an XML
+      declaration, a comment (even one that mentions <!DOCTYPE), a processing instruction.
+    Given: a document with those three before <scxml>.
+    When: load_string parses it.
+    Then: it returns the chart (root id "scxml") with binding "early".
+    Kind: regression
+    Catches: a guard that rejects valid SCXML, such as one that matches the text "<!DOCTYPE"
+      anywhere in the prolog.
+    """
     from statecharts.scxml.loader import load_string
 
     doc = (

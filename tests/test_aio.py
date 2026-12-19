@@ -10,6 +10,15 @@ def run(coro):
 
 
 def test_async_processes_external_events():
+    """
+    Rule: src/statecharts/aio.py: AsyncSession.run MUST process each event given to send, in
+      the order sent.
+    Given: an AsyncSession in idle, with run() started as a task.
+    When: start is sent, and 20 ms later stop.
+    Then: the session is in working 20 ms after start, and in idle 20 ms after stop.
+    Kind: project
+    Catches: an async loop that never takes events from its queue, or takes them out of order.
+    """
     chart = statechart({"initial": "idle"},
         state({"id": "idle"}, on("start", "working")),
         state({"id": "working"}, on("stop", "idle")),
@@ -31,6 +40,15 @@ def test_async_processes_external_events():
 
 def test_async_delayed_send_fires_in_real_time():
     # 60ms delayed self-event drives idle -> done
+    """
+    Rule: src/statecharts/aio.py: AsyncSession MUST deliver a delayed <send> when its delay has
+      passed in wall-clock time, without any further event to wake it.
+    Given: an AsyncSession whose state idle sends tick to itself with a delay of 60 ms on entry.
+    When: run() runs with no other event.
+    Then: the session is in idle at 20 ms and in done at 100 ms.
+    Kind: project
+    Catches: an async loop that does not wake up for a timer, or delivers it at once.
+    """
     chart = statechart({"initial": "idle"},
         state({"id": "idle"},
             on_entry(Send("tick", delay=60)),
@@ -52,6 +70,15 @@ def test_async_delayed_send_fires_in_real_time():
 
 
 def test_async_run_returns_when_machine_finishes():
+    """
+    Rule: src/statecharts/aio.py; W3C SCXML Appendix D: when the session reaches a top-level
+      <final>, AsyncSession.run MUST return its working memory.
+    Given: an AsyncSession that reaches final fin after a delayed send of 30 ms.
+    When: run() is awaited, with a limit of 1 s.
+    Then: it returns in time, with running False and final_state "fin".
+    Kind: project
+    Catches: an async loop that keeps waiting after the session has ended.
+    """
     from statecharts import final
     chart = statechart({"initial": "go"},
         state({"id": "go"}, on_entry(Send("end", delay=30)), on("end", "fin")),

@@ -44,5 +44,16 @@ def _check(test_id):
 
 
 def test_w3c_representative_subset():
+    """
+    Rule: W3C SCXML conformance suite (IRP): each chart MUST reach its pass state. This
+      test runs 21 of the 159, one per feature area, so the normal test run checks them;
+      tests/w3c/runner.py runs all of them.
+    Given: the 21 W3C charts in REPRESENTATIVE (event order, binding, entry and exit order,
+      errors, donedata, send targets, invoke, foreach, data src, delayed sends).
+    When: each chart runs on the ECMAScript data model.
+    Then: every chart ends with status PASS.
+    Kind: standard
+    Catches: a change that breaks one of those feature areas when the W3C runner is not run.
+    """
     for test_id in REPRESENTATIVE:
         _check(test_id)

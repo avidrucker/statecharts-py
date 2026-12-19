@@ -51,9 +51,16 @@ def _recorder(log, tag):
 
 
 def test_deep_history_inside_parallel_region_crossing():
-    """Exiting a whole parallel then re-entering via one region's deep history
-    restores that region's nested atomic, leaves the *other* region at its default,
-    and re-activates both regions."""
+    """
+    Rule: W3C SCXML 3.10, 3.4. A transition to the deep history of one region MUST restore that
+      region's atomic states and enter the parallel's other regions by their defaults.
+    Given: parallel p with region a (deep history ha; a1 > a1x, a1y; a2) and region b (b1, b2);
+      deep has moved a1x to a1y, b-go has moved b1 to b2, and leave has exited p for paused.
+    When: resume targets ha.
+    Then: the configuration is {p, a, a1, a1y, b, b1}.
+    Kind: standard
+    Catches: region b restored too, region a reset to a1x, or states left over from before.
+    """
     chart = statechart({"initial": "p"},
         parallel({"id": "p"},
             state({"id": "a", "initial": "a1"},
@@ -93,9 +100,17 @@ def test_deep_history_inside_parallel_region_crossing():
 
 
 def test_error_execution_precedes_done_state_event():
-    """When executable content on the transition into a compound state's final child
-    raises, the resulting error.execution must be queued *before* the done.state.*
-    event that the final entry generates."""
+    """
+    Rule: W3C SCXML Appendix D microstep. Transition content runs before the target is entered,
+      so its error.execution MUST be queued before the done.state event that entering a
+      <final> raises.
+    Given: outer > work, final fin; complete goes from work to fin, and its content raises;
+      error.execution and done.state.outer are recorded.
+    When: complete is sent.
+    Then: the session is in fin, both events are recorded, and error.execution comes first.
+    Kind: standard
+    Catches: done.state queued before the error of the transition content.
+    """
     order = []
     chart = statechart({"initial": "outer"},
         state({"id": "outer", "initial": "work"},
@@ -120,9 +135,16 @@ def test_error_execution_precedes_done_state_event():
 
 
 def test_system_variable_write_raises_and_aborts_block():
-    """A `<assign>` to a system variable (`_sessionid`) raises error.execution
-    (upstream does NOT enforce this) and, under the strict-by-default block
-    semantics, the sibling content after it does not run."""
+    """
+    Rule: W3C SCXML 5.10, 4.9; docs/reference/behavior-register.md rows 1 and 2. An <assign> to
+      a system variable MUST raise error.execution, and the rest of its block MUST NOT run.
+    Given: state a, whose onentry assigns _sessionid = "hacked" and then logs
+      "after-bad-assign"; error.execution is logged.
+    When: the session starts.
+    Then: the log has "error.execution" and not "after-bad-assign".
+    Kind: standard
+    Catches: writes to system variables allowed, or the block going on after the error.
+    """
     log = []
     chart = statechart({"initial": "a"},
         state({"id": "a"},
@@ -151,8 +173,18 @@ def test_system_variable_write_raises_and_aborts_block():
 
 
 def test_late_binding_defers_data_until_entry():
-    """With `_binding="late"`, a declared variable exists but is None until its
-    owning state is entered; early binding (the default) assigns it at init."""
+    """
+    Rule: W3C SCXML 5.3; docs/reference/behavior-register.md row 5. With late binding, a
+      <data> MUST exist with no value (None) until its state is entered; with early binding it
+      MUST have its value from the start.
+    Given: s1 (go -> s2) and s2, which declares late_var = 42; one session with late binding
+      and one with the default, early.
+    When: the late session is checked, then go is sent; the early session is checked.
+    Then: late: late_var is present and None, then 42 after go; early: late_var is 42 at
+      the start.
+    Kind: standard
+    Catches: late binding that sets values at the start, or leaves the name undeclared.
+    """
     chart = statechart({"initial": "s1"},
         state({"id": "s1"}, on("go", "s2")),
         state({"id": "s2"}, data_model({"late_var": 42})),
@@ -174,9 +206,17 @@ def test_late_binding_defers_data_until_entry():
 
 
 def test_error_communication_is_async_and_non_aborting():
-    """A `<send>` to a well-formed but unknown session raises error.communication
-    (unlike error.execution) *without* aborting the block: sibling content after the
-    failing send still runs, and the error event is delivered."""
+    """
+    Rule: W3C SCXML 6.2.4; docs/reference/behavior-register.md row 3. A <send> to an unknown
+      session MUST raise error.communication, after the block has run; it MUST NOT stop the
+      rest of the block.
+    Given: state a, whose onentry sends hello to #_scxml_nonexistent and then logs
+      "sibling-ran"; error.communication is logged.
+    When: the session starts.
+    Then: the configuration is {a}; the log has "sibling-ran" and then "error.communication".
+    Kind: standard
+    Catches: the send aborting the block, or the error not raised.
+    """
     log = []
     chart = statechart({"initial": "a"},
         state({"id": "a"},
@@ -201,8 +241,16 @@ def test_error_communication_is_async_and_non_aborting():
 
 
 def test_ioprocessors_system_variable_populated():
-    """`_ioprocessors` is exposed in the data view with the SCXML event-processor
-    entry (upstream `fulcrologic/statecharts` does not expose it at all)."""
+    """
+    Rule: W3C SCXML 5.10, Appendix C.1; docs/reference/behavior-register.md row 4. _ioprocessors
+      MUST hold an entry for the SCXML event processor, whose location is the session's id.
+    Given: state a, whose onentry records _ioprocessors; the session id is the default "".
+    When: the session starts.
+    Then: _ioprocessors is a dict whose
+      "http://www.w3.org/TR/scxml/#SCXMLEventProcessor" entry has location "".
+    Kind: standard
+    Catches: _ioprocessors missing from the data, or without the SCXML processor's entry.
+    """
     seen = {}
     chart = statechart({"initial": "a"},
         state({"id": "a"},
@@ -241,19 +289,46 @@ def _ancestor(log):
 
 
 def test_transition_content_runs_in_document_order_not_selection_order():
-    """Region r1 selects its own transition first and r2 then selects the one on the
-    ancestor, but the ancestor's comes first in the document."""
+    """
+    Rule: W3C SCXML 3.13, Appendix D. The content of transitions taken together MUST run in
+      document order, not in the order they were selected.
+    Given: parallel p with its own targetless transition on e written first, then region r1
+      (its own transition on e) and region r2 (none, so it selects p's).
+    When: e is sent.
+    Then: the content ran as ["ancestor", "r1"].
+    Kind: standard
+    Catches: content run in selection order, where r1 comes first.
+    """
     assert _content_order(_ancestor, _leaf("r1", "r1"), _leaf("r2")) == ["ancestor", "r1"]
 
 
 def test_document_order_counts_a_transition_where_it_is_written():
-    """A transition written after a child state comes after that child's transitions."""
+    """
+    Rule: W3C SCXML 3.13. A transition MUST take its place in document order where it is
+      written, even after a child state of its own state.
+    Given: parallel p with regions r1 and r2 and its own transition on e, written in three
+      places: after r1, between r1 and r2 (with r2 acting), and last (with r2 acting).
+    When: e is sent in each.
+    Then: the orders are ["r1", "ancestor"], ["ancestor", "r2"] and ["r2", "ancestor"].
+    Kind: standard
+    Catches: a state's transitions all ordered before (or after) its children.
+    """
     assert _content_order(_leaf("r1", "r1"), _ancestor, _leaf("r2")) == ["r1", "ancestor"]
     assert _content_order(_leaf("r1"), _ancestor, _leaf("r2", "r2")) == ["ancestor", "r2"]
     assert _content_order(_leaf("r1"), _leaf("r2", "r2"), _ancestor) == ["r2", "ancestor"]
 
 
 def test_document_order_is_kept_by_the_scxml_loader():
+    """
+    Rule: W3C SCXML 3.13. The SCXML loader MUST keep the document order of transitions written
+      after child states.
+    Given: SCXML: parallel p with r1, then r2 (with a transition on e appending "r2 "), then
+      p's own transition on e appending "p "; ECMAScript data model.
+    When: e is sent.
+    Then: T is "r2 p ".
+    Kind: standard
+    Catches: a loader that moves a state's transitions before its children.
+    """
     from statecharts.ecma import EcmaExecutionModel
     from statecharts.scxml import load_string
 
@@ -285,6 +360,17 @@ def _run_if(*branches):
 
 
 def test_failing_if_condition_counts_as_false_and_does_not_abort_the_block():
+    """
+    Rule: W3C SCXML 5.9.1, 4.3. A condition that raises MUST count as false and MUST raise
+      error.execution; the <if> MUST go on to the next branch, and the block MUST go on.
+    Given: an <if> whose first condition raises, with an <else>; with an <elseif> (true) and
+      an <else>; and with no other branch; then a note "after"; error.execution is logged.
+    When: the session starts with each.
+    Then: the logs are ["else", "after", "error"], ["elseif", "after", "error"] and
+      ["after", "error"].
+    Kind: standard
+    Catches: a failing condition that aborts the block, or counts as true.
+    """
     yes = lambda env, data: True  # noqa: E731
     assert _run_if((_boom, "then"), (None, "else")) == ["else", "after", "error"]
     assert _run_if((_boom, "then"), (yes, "elseif"), (None, "else")) == ["elseif", "after", "error"]
@@ -292,6 +378,16 @@ def test_failing_if_condition_counts_as_false_and_does_not_abort_the_block():
 
 
 def test_error_inside_an_if_branch_still_aborts_the_block():
+    """
+    Rule: W3C SCXML 4.9. An error in the content of an <if> branch MUST stop the rest of the
+      branch and of the enclosing block.
+    Given: an <if> whose one branch runs content that raises, then notes "rest of branch";
+      after the <if>, a note "after"; error.execution is logged.
+    When: the session starts.
+    Then: the log is ["error"].
+    Kind: standard
+    Catches: an error inside a branch that stops only the branch.
+    """
     log = []
     Session(statechart({},
         state({"id": "a"},
@@ -323,6 +419,18 @@ def _write(f):
 
 
 def test_order_of_content_can_decide_which_state_is_reached():
+    """
+    Rule: W3C SCXML 3.13, Appendix D: transition content MUST run in document order; this test
+      shows that the order is observable, through raised events and through data.
+    Given: parallel p where p's own transition and region r1's both act on e, with p's written
+      first or last; in one chart they raise from-ancestor and from-region (the first raised
+      decides A or B); in the other they set x = x * 2 and x = x + 1 from 3, and x == 7 leads
+      to A, x == 8 to B.
+    When: e is sent in each.
+    Then: with p's first the session is in A, with p's last in B, in both charts.
+    Kind: standard
+    Catches: content run in any order other than document order.
+    """
     by_event = [_reached(Raise("from-ancestor"), Raise("from-region"), first,
                          on("from-ancestor", "A"), on("from-region", "B"))
                 for first in (True, False)]
@@ -336,8 +444,16 @@ def test_order_of_content_can_decide_which_state_is_reached():
 
 
 def test_order_of_content_does_not_change_the_step_itself():
-    """The step that runs the content lands in the same states for every order. Only
-    later steps can differ, through data and events. Covers all 24 orders of 4 contents."""
+    """
+    Rule: W3C SCXML Appendix D microstep: the order of transition content MUST NOT change the
+      states that the step itself enters; only later steps can differ.
+    Given: parallel root with regions a, b, c (each with a transition on e from {name}1 to
+      {name}2 that writes x) and root's own transition on e, which writes x; all 24 orders.
+    When: e is sent in each.
+    Then: every run ends in {root, idle, a, a2, b, b2, c, c2}, and x differs between runs.
+    Kind: standard
+    Catches: content that affects the exit or entry sets of its own step.
+    """
     from itertools import permutations
 
     writes = {"p": lambda x: x * 2, "a": lambda x: x + 1, "b": lambda x: x * 3, "c": lambda x: x - 5}
@@ -361,7 +477,17 @@ def test_order_of_content_does_not_change_the_step_itself():
 
 
 def test_content_of_the_charts_own_initial_transition_runs():
-    """As for a compound state: the content runs once, before the target is entered."""
+    """
+    Rule: W3C SCXML 3.6. The content of the chart's own <initial> transition MUST run once,
+      before its target is entered, and MUST NOT run when the target is entered again later.
+    Given: a chart with <initial> targeting b and noting "initial"; b notes "enter b" and has
+      again -> b.
+    When: the session starts, and again is sent.
+    Then: after start the session is in b and the log is ["initial", "enter b"]; after again
+      it is ["initial", "enter b", "enter b"].
+    Kind: standard
+    Catches: the top-level <initial> content skipped, run after entry, or run on re-entry.
+    """
     log = []
     s = Session(statechart({},
         initial("b", _note(log, "initial")),

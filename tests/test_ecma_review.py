@@ -136,11 +136,32 @@ CASES = [
 
 @each("finding,arm,src,want", CASES)
 def test_matches_javascript(finding, arm, src, want):
+    """
+    Rule: W3C SCXML B.2; ECMA-262. An expression of the ECMAScript data model MUST evaluate to
+      the value that ECMAScript defines; Node 22 serves as the reference.
+    Given: the 53 cases in CASES, for findings F1 to F10 of the review: second arguments of
+      search methods, non-BMP characters, -0 as an index, parseInt radix and long input, line
+      terminators, legacy octal, numeric object keys, typeof of globals, 1.toString().
+    When: each expression is evaluated with n, s, a, o, e and big in scope.
+    Then: each gives the value in CASES (the same type, and the same sign for 0), or throws
+      where Node throws.
+    Kind: standard
+    Catches: each of the 10 findings: a control case that changes with a fix, or a prove case
+      that still differs from Node.
+    """
     assert same(js(src), want), f"{src!r}: got {js(src)!r}, Node gives {want!r}"
 
 
 def test_node_agrees():
-    """Every expected value above is what Node 22 gives."""
+    """
+    Rule: the values in CASES MUST be the ones Node 22 gives, so that test_matches_javascript
+      measures against ECMA-262 (W3C SCXML B.2) and not against this implementation.
+    Given: Node (skipped without it; an error when REQUIRE_NODE is set).
+    When: Node evaluates every expression in CASES with the same variables.
+    Then: every value equals the expected one in CASES.
+    Kind: standard
+    Catches: an expected value written from this implementation's output instead of from Node.
+    """
     if NODE is None:
         return _skip("Node not available")
     prog = r"""
@@ -169,10 +190,28 @@ process.stdout.write(JSON.stringify(cases.map(c => enc(f(c)))));
 
 # F11: Object.keys on a host dict gives back non-string keys, which then do not index the dict.
 def test_F11_control_object_keys_of_string_keys():
+    """
+    Rule: ECMA-262, Object.keys: o[Object.keys(o)[0]] MUST give the value of the
+      first key of o.
+    Given: o = {"k": 1}.
+    When: o[Object.keys(o)[0]] is evaluated.
+    Then: it is 1.
+    Kind: standard
+    Catches: a fix for F11 that breaks Object.keys on string keys (control arm).
+    """
     assert js("o[Object.keys(o)[0]]") == 1
 
 
 def test_F11_prove_object_keys_are_strings():
+    """
+    Rule: ECMA-262, Object.keys: Object.keys MUST return strings, so that they index
+      the object.
+    Given: h = {1: "x"}, a dict from Python with an int key.
+    When: typeof Object.keys(h)[0] and h[Object.keys(h)[0]] are evaluated.
+    Then: they are "string" and "x".
+    Kind: standard
+    Catches: Object.keys returning the int key, which then does not index h.
+    """
     assert js("typeof Object.keys(h)[0]", h={1: "x"}) == "string"
     assert js("h[Object.keys(h)[0]]", h={1: "x"}) == "x"
 
@@ -188,6 +227,17 @@ class _Leaky:
 @each("src", ["g.secret", "g['__class__']", "g.x()", "String(g)", "d.__class__", "d.get", "t.__class__",
                                  "(t.upper)()", "t['format']", "l.append", "Object.keys(g)"])
 def test_host_objects_stay_out_of_reach(src):
+    """
+    Rule: src/statecharts/ecma.py: an expression MUST NOT read attributes or methods of Python
+      objects that are not plain data (dict, list, str, numbers, bool, None), including
+      subclasses of dict, str and list.
+    Given: g, an object whose __getattr__ answers anything; d, t and l, subclasses of dict, str
+      and list.
+    When: each of 11 expressions reads secret, __class__, get, upper, format, append or keys.
+    Then: each throws or gives undefined.
+    Kind: project
+    Catches: a member check removed from ecma._member, so g.__class__ gives the class.
+    """
     class D(dict):
         pass
 
@@ -201,4 +251,12 @@ def test_host_objects_stay_out_of_reach(src):
 
 
 def test_a_host_objects_class_stays_out_of_reach():
+    """
+    Rule: src/statecharts/ecma.py: reading __class__ of a host object MUST throw.
+    Given: g, an object whose __getattr__ answers anything.
+    When: typeof g.__class__ is evaluated.
+    Then: it throws.
+    Kind: project
+    Catches: a member check that returns undefined for g.__class__ instead of refusing it.
+    """
     assert js("typeof g.__class__", g=_Leaky()) is THROW
