@@ -155,6 +155,13 @@ there is no "tool under repair" caveat; use the `pmtools` commands normally.
 - **H3 — Ground every convention claim in an artifact.** A rule, a "we do X", or a review
   citation names the issue, commit, config file, or code landmark behind it — including in
   this file.
+- **H4 — Evidence names the entry point it was measured through.** Any count, benchmark, or
+  corpus statistic cited in a ticket, review, or doc names the public function or command the
+  measurement ran through (`js_eval`, `python3 run_tests.py`, …) — not an internal helper the
+  author called directly. If the measurement bypasses the production path, it measures the
+  harness, not the library. Prefer a pasted one-liner the reader can re-run. (Grounded in #42:
+  its evidence called `js_to_py` → `ast.parse` directly, skipping the `.strip()` that `js_eval`
+  applied, and so reported a parse failure for `!Var2` that the library did not have.)
 
 ## I. Identity & dependencies
 
