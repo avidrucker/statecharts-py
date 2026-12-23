@@ -161,7 +161,7 @@ there is no "tool under repair" caveat; use the `pmtools` commands normally.
   author called directly. If the measurement bypasses the production path, it measures the
   harness, not the library. Prefer a pasted one-liner the reader can re-run. (Grounded in #42:
   its evidence called `js_to_py` → `ast.parse` directly, skipping the `.strip()` that `js_eval`
-  applied, and so reported a parse failure for `!Var2` that the library did not have.)
+  applied (the eval-free evaluator in `ecma.py` has since replaced both), and so reported a parse failure for `!Var2` that the library did not have.)
 
 ## I. Identity & dependencies
 
