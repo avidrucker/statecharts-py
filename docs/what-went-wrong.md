@@ -2,7 +2,7 @@
 
 Mistakes made while working on this repo, oldest first. Each entry says what happened, what it caused, how
 it was caught, how it was fixed, and what prevents it. A mistake gets its entry on the day it is found
-(#76). A rule that several entries share moves into `RULES.md`, grounded in them the way H4 is grounded in
+(avidrucker/cross-repo-experiments#8). A rule that several entries share moves into `RULES.md`, grounded in them the way H4 is grounded in
 #42.
 
 To add one, copy the template at the end and give it the next number.
@@ -50,7 +50,7 @@ To add one, copy the template at the end and give it the next number.
 ## Rules these entries suggest
 
 - WWG-3 and WWG-4 share a rule: **check that a measurement ran the way CI runs it** (same paths, drivers and
-  services) before using or reporting it. It is close to H4 (evidence names its entry point). Decide in #76
+  services) before using or reporting it. It is close to H4 (evidence names its entry point). Decide in avidrucker/cross-repo-experiments#8
   whether to extend H4 or add a rule.
 
 ## Template
