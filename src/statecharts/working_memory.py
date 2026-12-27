@@ -28,7 +28,6 @@ class WorkingMemory:
     # The top-level <final> that ended the session, once it has ended that way. The configuration
     # is empty by then: SCXML's exitInterpreter leaves every state, as fulcrologic/statecharts
     # does. Not in that library; see docs/open-questions.md.
-    final_state: Optional[str] = None
 
     def replace(self, **kw) -> "WorkingMemory":
         return replace(self, **kw)
