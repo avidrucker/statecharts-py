@@ -19,3 +19,6 @@ if one turns out wrong or ineffective, add a new one and say so to Avi.
 3. **When a request names something that does not fit (a merged PR, a closed issue), say which one is meant, and
    why, before acting, or in the same reply.** (WWG-2)
 4. **A measurement that finishes suspiciously fast is checked before use.** (WWG-3)
+5. **Keep a `final_state` field naming the top-level `<final>` that ended a session**, so callers can still tell how
+   it ended once the configuration is empty. Claude added it in 51760ae (2026-12-18) without Avi's approval. Tony's
+   engine has no such field, and the goal is to match Tony's spec, so it is being removed (#91).
