@@ -1,9 +1,11 @@
 """<invoke>: a parent statechart runs a child statechart and reacts to its result.
 
 The parent invokes an inline child "worker". The child reports back to the parent via
-#_parent, then finishes — which delivers done.invoke.<id> to the parent. Run:
+#_parent, then finishes — which delivers done.invoke.<id> to the parent, which moves to its
+top-level final state "finished" and ends. An ended session is in no state (W3C SCXML, Appendix D,
+exitInterpreter); final_state names the final state that ended it. Run:
 
-    python3 examples/invoke_demo.py
+    python3 examples/06_invoke_demo.py
 """
 import os
 import sys
@@ -41,8 +43,8 @@ parent = statechart({"initial": "running"},
 
 def main():
     s = Session(parent)  # child runs, signals, finishes during startup
-    print(f"  parent ended in {sorted(s.configuration)}  running={s.running}")
-    assert "finished" in s.configuration
+    print(f"  parent ended in final state {s.wm.final_state!r}  running={s.running}")
+    assert not s.running and s.wm.final_state == "finished"
 
 
 if __name__ == "__main__":
