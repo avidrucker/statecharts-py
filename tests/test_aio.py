@@ -75,7 +75,7 @@ def test_async_run_returns_when_machine_finishes():
       <final>, AsyncSession.run MUST return its working memory.
     Given: an AsyncSession that reaches final fin after a delayed send of 30 ms.
     When: run() is awaited, with a limit of 1 s.
-    Then: it returns in time, with running False and final_state "fin".
+    Then: it returns in time, with running False (fin is the only top-level final).
     Kind: project
     Catches: an async loop that keeps waiting after the session has ended.
     """
@@ -89,7 +89,6 @@ def test_async_run_returns_when_machine_finishes():
         s = AsyncSession(chart)
         wm = await asyncio.wait_for(s.run(), timeout=1.0)
         assert not wm.running
-        assert wm.final_state == "fin"
 
     run(scenario())
 

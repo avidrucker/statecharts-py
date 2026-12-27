@@ -1,5 +1,5 @@
 """When a session ends, it leaves all its states (SCXML Appendix D, exitInterpreter), as
-fulcrologic/statecharts does. Which top-level <final> ended it is kept in ``final_state``."""
+fulcrologic/statecharts does."""
 
 from statecharts import Session
 from statecharts.chart import final, state, statechart, transition
@@ -45,41 +45,13 @@ def test_an_ended_session_is_in_no_state():
     assert not s.in_state("z")
 
 
-def test_a_running_session_has_no_final_state():
-    """
-    Rule: docs/open-questions.md, question 1: final_state MUST be None until a top-level
-      <final> ends the session.
-    Given: a session in a.
-    When: final_state is read.
-    Then: it is None.
-    Kind: project
-    Catches: final_state set before the session ends.
-    """
-    assert Session(_chart()).wm.final_state is None
-
-
-def test_an_ended_session_names_the_final_state_that_ended_it():
-    """
-    Rule: docs/open-questions.md, question 1: when a top-level <final> ends the session,
-      final_state MUST hold its id.
-    Given: a session in a.
-    When: go enters the top-level final z.
-    Then: final_state is "z".
-    Kind: project
-    Catches: the id of the final state lost when the configuration is emptied.
-    """
-    s = Session(_chart()).send("go")
-    assert s.wm.final_state == "z"
-
-
 def test_a_final_inside_a_compound_state_does_not_end_the_session():
     """
     Rule: W3C SCXML 3.7. Only a top-level <final> MUST end the session; a final child of a
       compound state MUST NOT.
     Given: outer > a, and final inner_done in outer; go moves a to inner_done.
     When: go is sent.
-    Then: the session is running, final_state is None, and inner_done is in the
-      configuration.
+    Then: the session is running, and inner_done is in the configuration.
     Kind: standard
     Catches: any <final> treated as the end of the session.
     """
@@ -90,22 +62,22 @@ def test_a_final_inside_a_compound_state_does_not_end_the_session():
         ),
     )
     s = Session(chart).send("go")
-    assert s.running and s.wm.final_state is None and "inner_done" in s.configuration
+    assert s.running and "inner_done" in s.configuration
 
 
-def test_the_final_state_survives_storage():
+def test_an_ended_session_survives_storage():
     """
-    Rule: docs/open-questions.md, question 1: storing and loading working memory MUST keep an
-      empty configuration and final_state.
+    Rule: docs/reference/behavior-register.md row 8: storing and loading the working memory of
+      an ended session MUST keep it ended, with an empty configuration.
     Given: the working memory of a session that ended in z.
     When: it goes through wm_to_jsonable and wm_from_jsonable.
-    Then: the configuration is empty and final_state is "z".
+    Then: running is False and the configuration is empty.
     Kind: project
-    Catches: final_state not written by wm_to_jsonable or not read by wm_from_jsonable.
+    Catches: an ended session that comes back running, or with states, after storage.
     """
     wm = Session(_chart()).send("go").wm
     back = wm_from_jsonable(wm_to_jsonable(wm))
-    assert (back.configuration, back.final_state) == (frozenset(), "z")
+    assert (back.running, back.configuration) == (False, frozenset())
 
 
 def test_a_child_still_reports_its_done_data():
@@ -115,12 +87,15 @@ def test_a_child_still_reports_its_done_data():
       has been emptied.
     Given: SCXML, ECMAScript data model: state p invokes kid, which ends at once in final end
       with donedata answer = 42; p goes to pass when _event.data.answer === 42, else to fail.
+      pass and fail are finals inside the compound state top, so reaching one does not end the
+      session (the pattern of fulcrologic/statecharts' IRP README).
     When: the session starts.
-    Then: final_state is "pass".
+    Then: pass is in the configuration.
     Kind: standard
     Catches: done data looked up in the child's (now empty) configuration, so it is lost.
     """
-    xml = """<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="ecmascript" initial="p">
+    xml = """<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="ecmascript" initial="top">
+      <state id="top" initial="p">
       <state id="p">
         <invoke id="kid"><content><scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="ecmascript">
           <final id="end"><donedata><param name="answer" expr="42"/></donedata></final>
@@ -129,30 +104,28 @@ def test_a_child_still_reports_its_done_data():
         <transition event="done.invoke.kid" target="fail"/>
       </state>
       <final id="pass"/><final id="fail"/>
+      </state>
     </scxml>"""
     root, _ = load_string(xml)
     s = Session(root, execution_model=EcmaExecutionModel())
-    assert s.wm.final_state == "pass"
+    assert "pass" in s.configuration
 
 
-def test_a_stopped_session_has_no_final_state():
+def test_a_stopped_session_is_in_no_state():
     """
-    Rule: docs/open-questions.md, question 1: final_state MUST name only a top-level <final>
-      that ended the session; stopping a session from outside MUST leave it None.
+    Rule: W3C SCXML Appendix D exitInterpreter: a session stopped from outside MUST exit every
+      active state.
     Given: a session in p > a (p is a top-level compound state, neither is final).
     When: stop_session is called.
-    Then: running is False, the configuration is empty, final_state is None, and
-      final_donedata is None.
-    Kind: project
-    Catches: final_state set for any state that exits last, such as p, when the session stops
-      without reaching a top-level final.
+    Then: running is False and the configuration is empty.
+    Kind: standard
+    Catches: stop_session that leaves states in the configuration, or leaves the session running.
     """
-    from statecharts.algorithm import final_donedata, initialize, stop_session
+    from statecharts.algorithm import initialize, stop_session
     from statecharts.chart import make_chart
     from statecharts.environment import make_env
 
     env = make_env(make_chart(statechart({"initial": "p"},
         state({"id": "p", "initial": "a"}, state({"id": "a"})))))
     wm = stop_session(env, initialize(env))
-    assert (wm.running, wm.configuration, wm.final_state, final_donedata(env, wm)) == (
-        False, frozenset(), None, None)
+    assert (wm.running, wm.configuration) == (False, frozenset())

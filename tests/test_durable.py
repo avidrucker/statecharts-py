@@ -74,8 +74,7 @@ def test_durable_survives_restart():
         rt2 = DurableRuntime(store2, reg)
         assert "waiting" in rt2.load("job").configuration  # state persisted across restart
         rt2.tick()  # the delayed timeout (persisted) is delivered
-        assert rt2.load("job").final_state == "done"
-        assert not rt2.load("job").running
+        assert not rt2.load("job").running  # done is the only top-level final
         store2.close()
     finally:
         if os.path.exists(path):
@@ -965,9 +964,9 @@ def test_durable_same_session_later_event_waits_for_a_failing_earlier_one():
         store.clock.advance(10_000.0)
         rt.tick()
 
-    assert rt.load("s1").final_state == "c", (
+    assert not rt.load("s1").running, (  # c is the only top-level final
         "later same-session event must wait for the failing earlier one; "
-        f"got {rt.load('s1').final_state}"
+        f"got {sorted(rt.load('s1').configuration)}"
     )
     assert store.next_due() is None, "both events eventually drained"
     store.close()
@@ -997,9 +996,9 @@ def test_durable_sibling_inside_backoff_window_does_not_overtake():
         store.clock.advance(10_000.0)
         rt.tick()
 
-    assert rt.load("s1").final_state == "c", (
+    assert not rt.load("s1").running, (  # c is the only top-level final
         "a sibling due inside the backoff window must not overtake the failing head; "
-        f"got {rt.load('s1').final_state}"
+        f"got {sorted(rt.load('s1').configuration)}"
     )
     assert store.next_due() is None
     store.close()
@@ -1030,9 +1029,9 @@ def test_durable_due_order_beats_id_order_across_a_failure():
         store.clock.advance(10_000.0)
         rt.tick()
 
-    assert rt.load("s1").final_state == "c", (
+    assert not rt.load("s1").running, (  # c is the only top-level final
         "delivery must follow (due, id) schedule order across a failure, not raw id order; "
-        f"got {rt.load('s1').final_state}"
+        f"got {sorted(rt.load('s1').configuration)}"
     )
     assert store.next_due() is None
     store.close()

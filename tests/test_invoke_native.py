@@ -12,7 +12,7 @@ def test_native_invoke_child_completes_at_startup():
     Given: running invokes child c, which sends hello to #_parent and ends at once; hello sets
       heard = True; done.invoke targets the final finished.
     When: the session starts.
-    Then: final_state is "finished" and heard is True.
+    Then: the session has ended (finished is its only top-level final) and heard is True.
     Kind: standard
     Catches: a Session that does not process the events queued during initialization.
     """
@@ -32,7 +32,7 @@ def test_native_invoke_child_completes_at_startup():
     )
     # Session.__init__ must drain the events the child emitted during initialize().
     s = Session(parent)
-    assert s.wm.final_state == "finished"
+    assert not s.running
     assert s.data.get("heard") is True
 
 

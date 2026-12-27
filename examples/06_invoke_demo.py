@@ -3,7 +3,7 @@
 The parent invokes an inline child "worker". The child reports back to the parent via
 #_parent, then finishes — which delivers done.invoke.<id> to the parent, which moves to its
 top-level final state "finished" and ends. An ended session is in no state (W3C SCXML, Appendix D,
-exitInterpreter); final_state names the final state that ended it. Run:
+exitInterpreter), so the example records each step it reaches. Run:
 
     python3 examples/06_invoke_demo.py
 """
@@ -17,8 +17,11 @@ from statecharts import (  # noqa: E402
 )
 
 
-def log(msg):
-    return Script(lambda env, data: print(f"  {msg}") or [])
+reached = []  # the steps the parent takes; its configuration is empty once it has ended
+
+
+def log(msg, step=None):
+    return Script(lambda env, data: print(f"  {msg}") or (step and reached.append(step)) or [])
 
 
 # Child: tell the parent it started, then finish immediately.
@@ -34,17 +37,17 @@ parent = statechart({"initial": "running"},
     state({"id": "running"},
         invoke({"id": "w", "content": worker}),
         on_entry(log("parent: invoked child 'w'")),
-        transition({"event": "childStarted"}, log("parent: received childStarted")),
+        transition({"event": "childStarted"}, log("parent: received childStarted", "childStarted")),
         transition({"event": "done.invoke", "target": "finished"}),
     ),
-    final({"id": "finished"}),
+    final({"id": "finished"}, on_entry(log("parent: reached finished", "finished"))),
 )
 
 
 def main():
     s = Session(parent)  # child runs, signals, finishes during startup
-    print(f"  parent ended in final state {s.wm.final_state!r}  running={s.running}")
-    assert not s.running and s.wm.final_state == "finished"
+    print(f"  parent ended: running={s.running}, steps={reached}")
+    assert not s.running and reached == ["childStarted", "finished"]
 
 
 if __name__ == "__main__":

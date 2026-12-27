@@ -272,7 +272,7 @@ def test_prove_every_w3c_chart_gives_the_same_result_when_stored():
         root, meta = load_file(path)
         clock = ManualClock()
         store = SqliteStore(":memory:", clock=clock)
-        charts = ChartRegistry().register("c", make_chart(root))
+        charts = ChartRegistry().register("c", make_chart(w3c.wrap_in_root(root)))
         extra = {"_name": meta["name"], "_binding": meta["binding"], "_base_dir": w3c.CASES}
 
         def runtime():
@@ -288,7 +288,7 @@ def test_prove_every_w3c_chart_gives_the_same_result_when_stored():
             clock.set(max(clock.now(), due))
             runtime().tick(max_steps=1)
         with_children += stored_child
-        reached = set(wm.configuration) | {wm.final_state}
+        reached = set(wm.configuration)
         got = "PASS" if "pass" in reached else "FAIL" if "fail" in reached else "INCOMPLETE"
         if got != expected or store.dead_letters():
             different.append((name, expected, got, [dict(x)["last_error"] for x in store.dead_letters()]))

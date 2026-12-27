@@ -205,14 +205,14 @@ def test_prove_overdue_timer_that_ends_the_session():
       MUST be processed before the new event, which then has no effect.
     Given: state a sent t with a delay of 10 ms (t -> final f; e -> b); 1 s has passed.
     When: e is sent.
-    Then: the configuration is empty and final_state is "f".
+    Then: the session has ended (f is its only top-level final) and the configuration is empty.
     Kind: standard
     Catches: the new event processed first, so the session ends up in b.
     """
     s, _ = session(state({"id": "a"}, on_entry(Send("t", delay=10)), on("t", "f"), on("e", "b")), state({"id": "b"}), final({"id": "f"}))
     s.env.event_queue.clock.advance(1)
     s.send("e")
-    assert (s.configuration, s.wm.final_state) == (frozenset(), "f")
+    assert (s.running, s.configuration) == (False, frozenset())
 
 
 def delay(spec):

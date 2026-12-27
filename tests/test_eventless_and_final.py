@@ -79,8 +79,7 @@ def test_top_level_final_stops_machine():
       that the processor MUST NOT process events.
     Given: a session in run, where finish targets the top-level final done.
     When: finish is sent, and then anything.
-    Then: running is False and final_state is "done" after finish; after anything,
-      final_state is still "done" and the configuration is empty.
+    Then: running is False and the configuration is empty after finish, and still after anything.
     Kind: standard
     Catches: a session that keeps running after its final state, or acts on later events.
     """
@@ -91,11 +90,10 @@ def test_top_level_final_stops_machine():
     s = Session(chart)
     assert s.running
     s.send("finish")
-    assert s.wm.final_state == "done"
-    assert not s.running
+    assert not s.running and not s.configuration
     # further events are ignored
     s.send("anything")
-    assert s.wm.final_state == "done" and not s.configuration
+    assert not s.running and not s.configuration
 
 
 def test_done_state_event_for_compound():
