@@ -61,12 +61,12 @@ def test_control_child_that_ends_at_once():
     Given: state a invokes kid, a chart that starts in its final state; done.invoke.kid goes to
       the final b.
     When: the session starts.
-    Then: final_state is "b".
+    Then: the session has ended (b is its only top-level final).
     Kind: standard
     Catches: a fix for child timers that breaks done.invoke (control arm).
     """
     s, _ = session(*parent_of(statechart({}, final({"id": "d"}))))
-    assert s.wm.final_state == "b"
+    assert not s.running
 
 
 def test_control_timer_of_the_parent_itself():
@@ -92,7 +92,7 @@ def test_prove_child_timer_fires_on_time():
       child when its delay has passed.
     Given: a invokes kid, which ends 50 ms after its timer; done.invoke.kid goes to final b.
     When: 49 ms pass, and then 1 ms more.
-    Then: the session is in a after 49 ms, and final_state is "b" after 50 ms.
+    Then: the session is in a after 49 ms, and has ended (in its only top-level final b) after 50 ms.
     Kind: standard
     Catches: a child's delayed sends that are never delivered, because only the parent's queue
       is checked.
@@ -101,7 +101,7 @@ def test_prove_child_timer_fires_on_time():
     pass_time(0.049)
     assert s.in_state("a")
     pass_time(0.001)
-    assert s.wm.final_state == "b"
+    assert not s.running
 
 
 def test_prove_delayed_send_to_the_parent_arrives_on_time():
@@ -110,7 +110,7 @@ def test_prove_delayed_send_to_the_parent_arrives_on_time():
       when its delay has passed.
     Given: a invokes kid, which sends t to #_parent with a delay of 50 ms; t goes to final b.
     When: 49 ms pass, and then 1 ms more.
-    Then: the session is in a after 49 ms, and final_state is "b" after 50 ms.
+    Then: the session is in a after 49 ms, and has ended (in its only top-level final b) after 50 ms.
     Kind: standard
     Catches: a child's delayed send to its parent lost or delivered at once.
     """
@@ -118,7 +118,7 @@ def test_prove_delayed_send_to_the_parent_arrives_on_time():
     pass_time(0.049)
     assert s.in_state("a")
     pass_time(0.001)
-    assert s.wm.final_state == "b"
+    assert not s.running
 
 
 def test_prove_timer_of_a_great_grandchild_fires():
@@ -127,7 +127,7 @@ def test_prove_timer_of_a_great_grandchild_fires():
     Given: a invokes a chain of three charts (g1, g2, then the timer child), each ending when
       its own child ends; done.invoke.kid goes to final b.
     When: 49 ms pass, and then 1 ms more.
-    Then: the session is in a after 49 ms, and final_state is "b" after 50 ms.
+    Then: the session is in a after 49 ms, and has ended (in its only top-level final b) after 50 ms.
     Kind: standard
     Catches: timers checked only one level of children deep.
     """
@@ -135,7 +135,7 @@ def test_prove_timer_of_a_great_grandchild_fires():
     pass_time(0.049)
     assert s.in_state("a")
     pass_time(0.001)
-    assert s.wm.final_state == "b"
+    assert not s.running
 
 
 def test_prove_async_session_wakes_up_for_a_child_timer():

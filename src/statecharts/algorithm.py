@@ -74,7 +74,6 @@ class _Run:
             self.datamodel: dict = {}
             self.history_value = {}
             self.running = False
-            self.final_state: Optional[str] = None
             self.dm_initialized: Set[str] = set()
             self.invocations: dict = {}
         else:
@@ -82,7 +81,6 @@ class _Run:
             self.datamodel = dict(wm.datamodel)
             self.history_value = {k: set(v) for k, v in wm.history_value.items()}
             self.running = wm.running
-            self.final_state = wm.final_state
             self.dm_initialized = set(wm.dm_initialized)
             # Copies, because stepping a child replaces its memory, and `wm` must not change.
             self.invocations = {k: replace(v) for k, v in wm.invocations.items()}
@@ -138,7 +136,6 @@ class _Run:
             initialized=True,
             dm_initialized=frozenset(self.dm_initialized),
             invocations=dict(self.invocations),
-            final_state=self.final_state,
         )
 
 
@@ -186,8 +183,9 @@ def initialize(env: Environment, initial: Optional[dict] = None) -> WorkingMemor
 
 def _exit_interpreter(run: _Run) -> None:
     """SCXML exitInterpreter: on termination, leave every active state in reverse document
-    order, running its onexit handlers, as fulcrologic/statecharts does. The top-level final
-    state that ended the session, if any, is kept in ``final_state``."""
+    order, running its onexit handlers, as fulcrologic/statecharts does. When an invoked child
+    leaves a top-level final state, it sends done.invoke with that state's <donedata> to its
+    parent (SCXML returnDoneEvent; Tony's send-done-event!)."""
     root = run.chart.root.id
     for sid in run.chart.in_exit_order(list(run.configuration)):
         node = run.chart.node(sid)
@@ -196,7 +194,19 @@ def _exit_interpreter(run: _Run) -> None:
         _cancel_invocations(run, sid)
         run.configuration.discard(sid)
         if run.chart.is_final(sid) and run.chart.parent_id(sid) == root:
-            run.final_state = sid
+            _send_done_event(run, node)
+
+
+def _send_done_event(run: _Run, node: StateNode) -> None:
+    """done.invoke.<id> to the parent of an invoked child, with the <donedata> of the top-level
+    final state it is leaving. A session with no parent sends nothing; a cancelled child's
+    parent queue drops it (W3C 6.4.3)."""
+    parent_q = run.env.extra.get("_parent_queue")
+    invokeid = run.env.extra.get("_invokeid")
+    if parent_q is None or invokeid is None:
+        return
+    parent_q.send(Event(f"done.invoke.{invokeid}", _eval_donedata(run, node), type="external",
+                        invokeid=invokeid))
 
 
 def _cancel_invocations(run: _Run, sid: str) -> None:
@@ -215,15 +225,6 @@ def stop_session(env: Environment, wm: WorkingMemory) -> WorkingMemory:
     _exit_interpreter(run)
     run.running = False
     return run.to_wm()
-
-
-def final_donedata(env: Environment, wm: WorkingMemory):
-    """The ``<donedata>`` of the top-level final state that a finished session reached.
-    The onexit handlers have run by then, as in SCXML's exitInterpreter."""
-    if wm.final_state is None:
-        return None
-    run = _Run(env, wm)
-    return _eval_donedata(run, run.chart.node(wm.final_state))
 
 
 def process_event(env: Environment, wm: WorkingMemory, event) -> WorkingMemory:

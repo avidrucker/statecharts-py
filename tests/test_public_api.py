@@ -12,7 +12,7 @@ from statecharts import (
     Session, SqliteStore, choice, data_model, final, handle, history, initialize, make_chart, make_env, on, on_entry,
     on_exit, ops, parallel, state, statechart, to_dot, to_mermaid, transition,
 )
-from statecharts.algorithm import final_donedata, stop_session
+from statecharts.algorithm import stop_session
 from statecharts.data_model import LocalDataModel
 from statecharts.elements import Invoke
 from statecharts.events import coerce_event
@@ -37,28 +37,35 @@ def test_a_stopped_session_is_over_and_ran_its_exit_handlers():
     assert (wm.running, log) == (False, ["exit"])
 
 
-def test_donedata_comes_from_the_top_level_final_state():
+def test_done_invoke_carries_the_donedata_of_the_top_level_final_state():
     """
-    Rule: W3C SCXML 5.5, Appendix D; src/statecharts/algorithm.py, final_donedata: the done data
-      of a session MUST come from the top-level <final> that ended it, not from a final child of
-      a compound state; a session that has not ended has none.
-    Given: a, with final child inner (donedata "inner"), going on done.state.a to the
-      top-level final end (donedata "outer"); and a second chart with only a and inner.
-    When: each session starts, and final_donedata is read.
-    Then: the first has ended with "outer"; the second gives None.
+    Rule: W3C SCXML 6.4, 5.5, Appendix D (exitInterpreter, returnDoneEvent): when an invoked child
+      ends, the parent MUST get done.invoke.<id> with the <donedata> of the top-level <final> that
+      ended it, not of a final child of a compound state; a child that has not ended MUST send none.
+    Given: a parent p invoking w, whose transition on done.invoke.w records _event.data. Child 1:
+      a, with final child inner (donedata "inner"), going on done.state.a to the top-level final
+      end (donedata "outer"). Child 2: only a and inner.
+    When: each parent starts.
+    Then: with child 1 the parent records ["outer"]; with child 2 it records nothing.
     Kind: standard
-    Catches: done data taken from the first final state found in the configuration.
+    Catches: done data taken from the first final state found, or a done.invoke sent by a child
+      that has not ended.
     """
-    chart = make_chart(statechart(
-        {}, state({"id": "a"}, final({"id": "inner", "donedata": lambda e, d: "inner"}), on("done.state.a", "end")),
-        final({"id": "end", "donedata": lambda e, d: "outer"})))
-    env = make_env(chart)
-    wm = initialize(env)
-    assert not wm.running and final_donedata(env, wm) == "outer"
+    from statecharts import invoke
 
-    nested = make_chart(statechart({}, state({"id": "a"}, final({"id": "inner", "donedata": lambda e, d: "inner"}))))
-    env = make_env(nested)
-    assert final_donedata(env, initialize(env)) is None
+    def parent_of(child):
+        got = []
+        record = Script(lambda e, d: got.append(d["_event"]["data"]) or [])
+        Session(statechart({}, state({"id": "p"}, invoke({"id": "w", "content": child}),
+                                     transition({"event": "done.invoke.w"}, record))))
+        return got
+
+    ends = statechart({}, state({"id": "a"}, final({"id": "inner", "donedata": lambda e, d: "inner"}),
+                                on("done.state.a", "end")),
+                      final({"id": "end", "donedata": lambda e, d: "outer"}))
+    assert parent_of(ends) == ["outer"]
+    still_running = statechart({}, state({"id": "a"}, final({"id": "inner", "donedata": lambda e, d: "inner"})))
+    assert parent_of(still_running) == []
 
 
 def test_a_parallel_state_is_done_when_every_region_is():
@@ -243,7 +250,7 @@ def test_an_async_session_uses_the_given_environment():
     Rule: src/statecharts/aio.py: an AsyncSession given env MUST use it.
     Given: an environment with a manual-clock queue; a chart where e goes to final z.
     When: an AsyncSession with that env gets e, and run() is awaited.
-    Then: s.env is the same object, and final_state is "z".
+    Then: s.env is the same object, and the session has ended (e reached z).
     Kind: project
     Catches: AsyncSession building its own environment and ignoring env.
     """
@@ -256,7 +263,7 @@ def test_an_async_session_uses_the_given_environment():
         await asyncio.wait_for(s.run(), 2)
         return s
     s = asyncio.run(go())
-    assert s.env is env and s.wm.final_state == "z"
+    assert s.env is env and not s.running
 
 
 # ---------------------------------------------------------------- SCXML

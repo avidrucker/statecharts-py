@@ -39,7 +39,7 @@ def run_case(path: str, step_limit: int = 2000) -> Result:
     name = os.path.splitext(os.path.basename(path))[0]
     try:
         root, meta = load_file(path)
-        chart = make_chart(root)
+        chart = make_chart(wrap_in_root(root))
     except UnsupportedConstruct as exc:
         return Result(name, "SKIP", str(exc))
     except Exception as exc:  # noqa: BLE001
@@ -76,13 +76,25 @@ def run_case(path: str, step_limit: int = 2000) -> Result:
     except Exception as exc:  # noqa: BLE001
         return Result(name, "ERROR", f"run: {type(exc).__name__}: {exc}")
 
-    # An ended session is in no state; final_state names the top-level <final> that ended it.
-    reached = set(wm.configuration) | {wm.final_state}
+    reached = set(wm.configuration)
     if "pass" in reached:
         return Result(name, "PASS")
     if "fail" in reached:
         return Result(name, "FAIL")
     return Result(name, "INCOMPLETE", f"config={sorted(wm.configuration)} running={wm.running}")
+
+
+def wrap_in_root(root):
+    """Put the chart's states inside one compound state "_root", as fulcrologic/statecharts' IRP runner does
+    (src/test/com/fulcrologic/statecharts/irp/README.md). Then "pass" and "fail" are not top-level finals:
+    reaching one does not end the session and empty the configuration (W3C SCXML Appendix D,
+    exitInterpreter), so the runner can see which was reached."""
+    from dataclasses import replace
+    from statecharts.elements import STATE, StateNode
+
+    wrapper = StateNode(id="_root", kind=STATE, children=root.children, initial=root.initial,
+                        initial_content=root.initial_content)
+    return replace(root, children=(wrapper,), initial=("_root",), initial_content=())
 
 
 def run_all(verbose: bool = False):

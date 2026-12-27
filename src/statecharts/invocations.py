@@ -173,16 +173,10 @@ def start_invocation(run, state_id: str, index: int, inv: Invoke) -> Optional[In
 
 
 def _report_if_done(run, invc: Invocation) -> None:
-    """Emit ``done.invoke`` once the child has finished."""
-    from .algorithm import final_donedata
-
-    if invc.wm.running or invc.done:
-        return
-    invc.done = True
-    run.env.event_queue.send(
-        Event(f"done.invoke.{invc.invokeid}", final_donedata(invc.env, invc.wm),
-              type="external", invokeid=invc.invokeid),
-    )
+    """Mark the child done once it has finished. Its done.invoke was sent by the child itself,
+    as it left its top-level final state (algorithm._send_done_event)."""
+    if not invc.wm.running:
+        invc.done = True
 
 
 def step_child(run, invc: Invocation, event: Event) -> None:
