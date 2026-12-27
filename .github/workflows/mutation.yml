@@ -30,6 +30,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -e ".[dev,postgres]"
+      - run: make install-dev
       - name: Plant bugs
-        run: python scripts/mutate.py --shard ${{ matrix.shard }}/8 -j 4 --out survivors-${{ matrix.shard }}.txt || [ $? = 3 ]  # 3: survivors not in the baseline
+        run: make mutate-report SHARD=${{ matrix.shard }}/8 JOBS=4 OUT=survivors-${{ matrix.shard }}.txt  # survivors not in the baseline still pass (exit 3)

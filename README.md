@@ -72,7 +72,7 @@ tests (vendored under `tests/w3c/cases/`, from the
 A test passes by reaching `<final id="pass">`.
 
 ```
-python3 tests/w3c/runner.py        # full report (add -v for INCOMPLETE/ERROR detail)
+make w3c-report                    # full report (W3C_ARGS=-v for INCOMPLETE/ERROR detail)
 ```
 
 Current result: **154 / 156 runnable tests pass (98%)**, 0 errors. Only 3 tests are
@@ -122,7 +122,7 @@ your edits take effect immediately:
 ```bash
 git clone https://github.com/avidrucker/statecharts-py.git
 cd statecharts-py
-pip install -e ".[dev]"   # includes pytest
+make install-dev          # editable, with pytest and the Postgres driver
 ```
 
 Either way you import it as `statecharts`:
@@ -170,25 +170,29 @@ wm = process_event(env, wm, "start")       # -> new WorkingMemory
 
 ## Run it
 
+Every command (tests, conformance, benchmarks, mutation testing, examples) is a target in the
+[`Makefile`](./Makefile): `make help` lists them, and CI runs nothing else apart from setting up Python.
+
 ```bash
-python3 run_tests.py               # full test suite, zero dependencies
-python3 tests/w3c/runner.py        # W3C conformance report
-python3 bench/run_bench.py         # throughput benchmark (add --quick / --scale) — see bench/README.md
-python3 scripts/mutate.py          # mutation testing (needs pytest; see below)
+make ci                            # what CI runs: test headers, pytest, W3C floor
+make test-nodeps                   # full test suite, zero dependencies (RULES.md E1)
+make w3c-report                    # W3C conformance report
+make bench                         # throughput benchmark (BENCH_ARGS=--quick) — see bench/README.md
+make mutate                        # mutation testing (needs pytest; see below)
 ```
 
 ### Test headers
 
 Every test says why it exists in a header: the rule and its source, Given, When, Then, and the
-defect it catches. `TESTING.md` defines it; `python3 scripts/check_test_headers.py` checks it, in CI
+defect it catches. `TESTING.md` defines it; `make test-headers` checks it, in CI
 too. `scripts/test_matrix.py` records which planted bugs each test catches.
 
 ### Mutation testing
 
 `scripts/mutate.py` plants one small bug at a time in `src/` and checks that a test fails, or that a W3C conformance
 test ends differently (a bug that turns a FAIL into a PASS counts too). The same code always gives
-the same bugs (2,447 now), in the same order, and the suite's own randomness is pinned. `--sample 200 --seed 7` tests
-a seeded sample, `--files ecma.py` one file and `--shard 2/8` a fixed part. The bugs that no test catches yet are listed
+the same bugs (2,447 now), in the same order, and the suite's own randomness is pinned. `make mutate MUTATE_ARGS="--sample
+200 --seed 7"` tests a seeded sample, `MUTATE_ARGS="--files ecma.py"` one file and `SHARD=2/8` a fixed part. The bugs that no test catches yet are listed
 in `scripts/mutation-baseline.txt`, and a run reports any that are new. Everything takes about 3.5 hours on two cores,
 so the "mutation testing" workflow runs it on GitHub in 8 parts (about 15 minutes), only when started by hand. Set
 `DATABASE_URL` and `REQUIRE_POSTGRES=1` locally to include the Postgres store.
@@ -199,17 +203,17 @@ The [`examples/`](./examples/) folder has a runnable demo for every feature — 
 self-contained and needs no install. They're **numbered in a recommended reading
 order** (core → structure → advanced); see [`examples/README.md`](./examples/README.md).
 
-```bash
-python3 examples/01_payment_flow.py        # core: retries, timeout, guards
-python3 examples/02_visualize.py           # Mermaid / Graphviz output
-python3 examples/03_load_scxml.py          # load + run SCXML XML
-python3 examples/04_async_traffic_light.py # AsyncSession, real-time timers
-python3 examples/05_durable_workflow.py    # SQLite durability across a restart
-python3 examples/06_invoke_demo.py         # <invoke> child statechart
-python3 examples/07_fulcro_store.py        # normalized store + actors/aliases
-```
+`make examples` runs them all, in this order:
 
-(When `pytest` is available, `pytest` works too — tests are standard `test_*` functions.)
+- `01_payment_flow.py`: core: retries, timeout, guards
+- `02_visualize.py`: Mermaid / Graphviz output
+- `03_load_scxml.py`: load + run SCXML XML
+- `04_async_traffic_light.py`: AsyncSession, real-time timers
+- `05_durable_workflow.py`: SQLite durability across a restart
+- `06_invoke_demo.py`: `<invoke>` child statechart
+- `07_fulcro_store.py`: normalized store + actors/aliases
+
+(`make test` runs the same `test_*` functions with pytest, as CI does.)
 
 ## Layout
 

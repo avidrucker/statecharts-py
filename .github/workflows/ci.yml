@@ -29,11 +29,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      # Every command is a target in the Makefile (`make help`).
       - name: Install (editable, with dev deps)
-        run: pip install -e ".[dev,postgres]"
+        run: make install-dev
       - name: Test headers (TESTING.md)
-        run: python scripts/check_test_headers.py
+        run: make test-headers
       - name: Unit + smoke tests
-        run: pytest
+        run: make test
       - name: W3C conformance (regression floor)
-        run: python tests/w3c/runner.py --min 154
+        run: make w3c
