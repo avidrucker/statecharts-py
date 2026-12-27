@@ -29,6 +29,10 @@ Each one says what we know, what we decided, and what is left to find out.
   tell how it ended. Tony's engine has no such field.
 - The storage scenarios expect `[]`, and statecharts-sql no longer rewrites them.
 
+**Note (2026-12-27):** Avi did not approve this "Decision"; Claude wrote it. The first point matches Tony and the
+standard and stays. `final_state` is not in Tony's engine: it is now idea 5 in `docs/claude-ideas.md`, and its
+removal is #91.
+
 **To find out**
 
 - Is it only fidelity to the W3C pseudocode, or does something rely on the empty configuration
