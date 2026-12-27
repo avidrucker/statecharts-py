@@ -57,11 +57,11 @@ defect no other test detects is never deleted without a replacement.
 `scripts/test_matrix.py` measures which planted bugs (from `scripts/mutate.py`) make each test
 fail. Use it to choose the defect to name, and to check the claim:
 
-    python3 scripts/test_matrix.py --files algorithm.py --out matrix.json
-    python3 scripts/check_test_headers.py --matrix matrix.json
+    make test-matrix MATRIX_ARGS="--files algorithm.py --out matrix.json"
+    make test-headers-matrix MATRIX=matrix.json
 
 To ask only whether each test catches something, which is much faster (minutes, not hours),
-run `python3 scripts/test_matrix.py --first --timeout 15`: for each test it tries the bugs on the
+run `make test-matrix MATRIX_ARGS="--first --timeout 15"`: for each test it tries the bugs on the
 lines that the test runs, rarest lines first, and stops at the first that makes it fail.
 
 With `--matrix`, the check lists every test that no planted bug makes fail. Such a test either
